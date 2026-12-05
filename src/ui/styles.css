@@ -651,3 +651,24 @@ body:not(.landing) .site-footer { margin-top: 48px; }
 .clip-shorts .clip-tall { grid-column: auto; }
 @media (max-width: 1120px) { .clip-shorts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .clip-shorts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clip-tall { grid-column: auto; } }
+
+/* Autoplaying previews --------------------------------------------- */
+.clip video[data-preview] { cursor: pointer; }
+.clip-hint {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.clip:hover .clip-hint, .clip:focus-within .clip-hint { opacity: 1; }
+.clip.is-full .clip-hint, .clip.is-full .clip-tag { display: none; }
+@media (hover: none) { .clip-hint { opacity: 1; } }
+.clip-shorts .clip-hint { display: none; }
