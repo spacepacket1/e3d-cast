@@ -111,6 +111,85 @@
       </div>
     </section>
 
+    <section class="band band-tight" id="samples">
+      <div class="band-inner">
+        <div class="band-head">
+          <div>
+            <h2 class="display">Sample clips</h2>
+            <p class="band-sub band-sub-tight">Real renders from Cast, labeled with the preset and input that made them.</p>
+          </div>
+          <a class="button ghost small-btn" href="/gallery.html">Open the gallery <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="clip-grid">
+          <figure class="clip clip-wide">
+            <video controls preload="none" poster="/samples/audio-youtube/thumbnail.png" src="/samples/audio-youtube/video.mp4"></video>
+            <span class="clip-tag">audio · youtube · 16:9</span>
+            <figcaption><strong>Audio to YouTube package</strong><span>Widescreen render with captions and publish metadata.</span></figcaption>
+          </figure>
+          <figure class="clip clip-wide">
+            <video controls preload="none" poster="https://gateway.pinata.cloud/ipfs/QmStRGhSNFJNKDgBm4Xcj7mtSCtfwA48DrVtciywT2aQRu" src="https://gateway.pinata.cloud/ipfs/bafybeigslnkfhtocldiftr75npuovpinw2tfr76fk5kxvbps3lpmhmmg2y"></video>
+            <span class="clip-tag">upload · youtube · 16:9</span>
+            <figcaption><strong>Full podcast episode</strong><span>~9 minutes, diarized speakers and matched B-roll.</span></figcaption>
+          </figure>
+          <figure class="clip clip-tall">
+            <video controls preload="none" poster="https://gateway.pinata.cloud/ipfs/QmR1E9g8w5ZSaF6oMjxYKuAbbNKtnhmgWw8eBsaSGHDumS" src="https://gateway.pinata.cloud/ipfs/QmcpWLZLWtCdo35GrmAdoNxYB5RLRGLR7sqoqnqUKd52dm"></video>
+            <span class="clip-tag">url · short · 9:16</span>
+            <figcaption><strong>Agent finance brief</strong><span>Submitted by API from a source audio URL.</span></figcaption>
+          </figure>
+          <figure class="clip clip-tall">
+            <video controls preload="none" poster="/samples/cast-promo-short/thumbnail.png" src="/samples/cast-promo-short/video.mp4"></video>
+            <span class="clip-tag">ai prompt · short · 9:16</span>
+            <figcaption><strong>Cast promo short</strong><span>One sentence in, finished short out.</span></figcaption>
+          </figure>
+          <figure class="clip clip-tall">
+            <video controls preload="none" poster="/samples/codex-spec-runner/thumbnail.png" src="/samples/codex-spec-runner/video.mp4"></video>
+            <span class="clip-tag">transcript · short · 9:16</span>
+            <figcaption><strong>codex-spec-runner explainer</strong><span>Text only, with synthesized narration.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-dark" id="api">
+      <div class="band-inner api-split">
+        <div class="api-copy">
+          <h2 class="display">Building an agent? Call the API.</h2>
+          <p class="band-sub">Quote a job for free, submit it with a credit key, then fetch the finished video. Plain HTTP and JSON, built for agents as much as people.</p>
+          <ul class="checks">
+            <li>Quotes are free and never spend credits</li>
+            <li>Idempotency keys make retries safe</li>
+            <li>Pay in credits by card, or E3D on-chain</li>
+            <li>OpenAPI spec and <code>llms.txt</code> for your agent to read</li>
+          </ul>
+          <div class="api-actions">
+            <a class="button primary" href="/agent.html">API reference <span aria-hidden="true">→</span></a>
+            <a class="button ghost" href="/openapi/e3d-cast.yaml">OpenAPI spec</a>
+          </div>
+        </div>
+        <div class="code-window" role="group" aria-label="Example API calls">
+          <div class="code-bar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="code-file">cast.sh</span></div>
+<pre class="code-body"><span class="c"># 1. Quote it. Free, no key needed.</span>
+curl -s -X POST https://cast.e3d.ai/api/cast/jobs/quote \
+  -H 'content-type: application/json' \
+  -d '{"input":{"kind":"transcript","text":"Host: Hi\nGuest: Hello"},
+       "preset":"transcript_short","tier":"starter"}'
+
+<span class="c"># 2. Submit it with your credit key.</span>
+curl -s -X POST https://cast.e3d.ai/api/cast/jobs \
+  -H 'Authorization: Bearer e3d_cast_pay_...' \
+  -H 'Idempotency-Key: my-job-001' \
+  -H 'content-type: application/json' \
+  -d '{"input":{"kind":"transcript","text":"Host: Hi\nGuest: Hello"},
+       "preset":"transcript_short",
+       "options":{"subtitleStyle":"bold_mobile"}}'
+
+<span class="c"># 3. Poll for status, then fetch the video.</span>
+curl -s https://cast.e3d.ai/api/cast/jobs/&lt;jobId&gt;/artifacts \
+  -H 'Authorization: Bearer e3d_cast_pay_...'</pre>
+        </div>
+      </div>
+    </section>
+
     <section class="workspace-section" id="workspace">
       <div class="band-inner">
         <div class="band-head">
