@@ -18,6 +18,9 @@
     <meta name="twitter:image" content="https://cast.e3d.ai/social-preview.jpg">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/e3d_logo_32.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
     <link rel="stylesheet" href="/styles.css?v=7">
     <style>
       .pricing-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92rem; }
@@ -45,8 +48,20 @@
     </script>
   </head>
   <body>
+    <nav class="site-nav" aria-label="Primary">
+      <div class="site-nav-inner">
+        <a class="brand" href="/"><img src="/e3d_logo_200.png" alt="" class="brand-logo"><span>Cast</span><span class="brand-sub">by E3D</span></a>
+        <div class="nav-links">
+          <a href="/pricing.html">Pricing</a>
+          <a href="/gallery.html">Gallery</a>
+          <a href="/docs.html">Docs</a>
+          <a href="/agent.html">API</a>
+        </div>
+        <div class="topbar-actions"><a class="button primary small-btn" href="/#workspace">Open workspace</a></div>
+      </div>
+    </nav>
     <div class="agent-page">
-      <a href="/" class="back-link">← Back to Cast</a>
+      
       <h1><img src="/e3d_logo_200.png" alt="E3D" class="title-logo">Cast Pricing <span class="powered-by">(powered by E3D)</span></h1>
       <p class="subhead">How credits work, what each tier unlocks, and what a render actually costs.</p>
 

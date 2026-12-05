@@ -18,6 +18,9 @@
     <meta name="twitter:image" content="https://cast.e3d.ai/social-preview.jpg">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/e3d_logo_32.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
     <link rel="stylesheet" href="/styles.css?v=10">
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -36,75 +39,109 @@
       gtag("config", "G-TPP7LWTWSQ");
     </script>
   </head>
-  <body>
-    <div class="page-shell">
-      <div class="hero-banner">
-        <img src="/header-banner.jpg" alt="A happy person laughing while watching a Cast-made video card on their phone" width="1600" height="420" loading="eager">
+  <body class="landing">
+    <nav class="site-nav" aria-label="Primary">
+      <div class="site-nav-inner">
+        <a class="brand" href="/"><img src="/e3d_logo_200.png" alt="" class="brand-logo"><span>Cast</span><span class="brand-sub">by E3D</span></a>
+        <div class="nav-links">
+          <a href="#how">How it works</a>
+          <a href="/pricing.html">Pricing</a>
+          <a href="/gallery.html">Gallery</a>
+          <a href="/docs.html">Docs</a>
+          <a href="/agent.html">API</a>
+        </div>
+        <div class="topbar-actions">
+          <a class="nav-signin" href="#workspace">Workspace</a>
+          <button id="buy-credits-cta" class="button primary" type="button">Buy credits — from $9</button>
+        </div>
       </div>
+    </nav>
 
-      <header class="topbar">
-        <div class="topbar-row">
-          <div class="topbar-title">
-            <h1><img src="/e3d_logo_200.png" alt="E3D" class="title-logo">Cast <span class="powered-by">(powered by E3D)</span></h1>
-            <div class="topbar-links">
-              <a href="/agent.html" target="_blank" rel="noreferrer" class="topbar-api-link">API</a>
-              <a href="/pricing.html" target="_blank" rel="noreferrer" class="topbar-api-link">Pricing</a>
-              <a href="/gallery.html" target="_blank" rel="noreferrer" class="topbar-api-link">Gallery</a>
-              <a href="/docs.html" target="_blank" rel="noreferrer" class="topbar-api-link">Docs</a>
+    <header class="hero">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <span class="pill"><span class="pill-dot"></span>Audio or text in, finished video out</span>
+          <h1>Podcasts in.<br>Videos out.</h1>
+          <p class="hero-lede">Turn a podcast, a transcript or a one-line idea into a captioned, publish-ready video. Pay by card with no wallet. Agents can pay in E3D.</p>
+
+          <section id="hero-cta" class="hero-cta">
+            <div class="hero-cta-copy">
+              <p class="eyebrow">Start here</p>
+              <h2>Your first videos for $9</h2>
+              <p class="small">Starter pack = 2,000 credits (~4 YouTube-length renders). Card checkout via Stripe. Free sample render available with no purchase.</p>
             </div>
+            <div class="hero-cta-actions">
+              <button id="hero-buy-starter" class="button primary" type="button">Buy Starter — $9 <span aria-hidden="true">→</span></button>
+              <button id="hero-try-free" class="button ghost" type="button">Try free sample</button>
+              <a class="button ghost" href="/pricing.html">See all packs</a>
+            </div>
+          </section>
+        </div>
+        <div class="hero-art">
+          <div class="hero-art-frame">
+            <img src="/header-banner.jpg" alt="A happy person laughing while watching a Cast-made video card on their phone" width="1600" height="420" loading="eager">
           </div>
-          <div class="topbar-actions">
-            <button id="buy-credits-cta" class="button primary" type="button">Buy credits — from $9</button>
-          </div>
+          <div class="float-card float-card-a"><span class="dot ok"></span>Captions, thumbnail and metadata included</div>
+          <div class="float-card float-card-b"><strong>9:16</strong> shorts <span class="sep">·</span> <strong>16:9</strong> YouTube</div>
         </div>
-        <p class="subhead">Turn podcast audio or a transcript into a finished video. Pay with a card — no wallet required. Agents can still pay in E3D.</p>
-      </header>
+      </div>
+    </header>
 
-      <section id="hero-cta" class="hero-cta">
-        <div class="hero-cta-copy">
-          <p class="eyebrow">Start here</p>
-          <h2>Your first videos for $9</h2>
-          <p class="small">Starter pack = 2,000 credits (~4 YouTube-length renders). Card checkout via Stripe. Free sample render available with no purchase.</p>
+    <section class="stats-strip" aria-label="Cast at a glance">
+      <div class="stats-inner">
+        <div class="stat"><strong>$9</strong><span>to start, no subscription</span></div>
+        <div class="stat"><strong>4</strong><span>ways in: prompt, transcript, card, audio</span></div>
+        <div class="stat"><strong>2</strong><span>formats: 9:16 shorts, 16:9 YouTube</span></div>
+        <div class="stat"><strong>Free</strong><span>sample render, no purchase</span></div>
+      </div>
+    </section>
+
+    <section class="band" id="how">
+      <div class="band-inner">
+        <div class="band-head">
+          <h2 class="display">Pick an input. Get a video.</h2>
+          <a class="button ghost small-btn" href="/gallery.html">See real renders <span aria-hidden="true">→</span></a>
         </div>
-        <div class="hero-cta-actions">
-          <button id="hero-buy-starter" class="button primary" type="button">Buy Starter — $9</button>
-          <a class="button secondary" href="/pricing.html">See Creator &amp; Pro packs</a>
-          <button id="hero-try-free" class="button ghost" type="button">Try free sample</button>
+        <div class="tile-row">
+          <a class="tile" href="#workspace" data-jump-mode="prompt"><span class="tile-kicker">01</span><strong>AI Prompt</strong><span>One sentence in. AI writes the script and renders it.</span></a>
+          <a class="tile" href="#workspace" data-jump-mode="transcript"><span class="tile-kicker">02</span><strong>Transcript</strong><span>Paste text, preview the tier fit, then render.</span></a>
+          <a class="tile" href="#workspace" data-jump-mode="card"><span class="tile-kicker">03</span><strong>Video Card</strong><span>Birthdays and congrats, emailed as a link.</span></a>
+          <a class="tile" href="#workspace" data-jump-mode="audio"><span class="tile-kicker">04</span><strong>Audio</strong><span>Upload a file or paste a source URL.</span></a>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section class="status-grid">
-        <article class="status-card">
-          <span class="label">Credits</span>
-          <strong id="credit-balance">No credit key</strong>
-          <span class="credit-key-row">
-            <span id="credit-key-label" class="mono small">Balance unavailable</span>
-            <button id="copy-credit-key" class="icon-button" type="button" title="Copy credit key" hidden>📋</button>
-          </span>
-        </article>
-        <article class="status-card">
-          <span class="label">Tier</span>
-          <strong id="active-tier">Starter</strong>
-          <span id="free-attempts" class="small">Free sample attempts remaining: 3</span>
-        </article>
-        <article id="wallet-card" class="status-card">
-          <span class="label">Wallet</span>
-          <strong id="wallet-display"><span id="wallet-dot" class="wallet-dot disconnected"></span>Not connected</strong>
-          <span id="token-balances" class="small token-balances"></span>
-          <span id="holder-badge" class="badge muted" hidden>Holder discount unknown</span>
-        </article>
-      </section>
+    <section class="workspace-section" id="workspace">
+      <div class="band-inner">
+        <div class="band-head">
+          <h2 class="display">Create a render</h2>
+          <span id="submit-state" class="badge">Ready to quote</span>
+        </div>
 
-      <main class="workspace-grid">
+        <section class="status-grid">
+          <article class="status-card">
+            <span class="label">Credits</span>
+            <strong id="credit-balance">No credit key</strong>
+            <span class="credit-key-row">
+              <span id="credit-key-label" class="mono small">Balance unavailable</span>
+              <button id="copy-credit-key" class="icon-button" type="button" title="Copy credit key" hidden>📋</button>
+            </span>
+          </article>
+          <article class="status-card">
+            <span class="label">Tier</span>
+            <strong id="active-tier">Starter</strong>
+            <span id="free-attempts" class="small">Free sample attempts remaining: 3</span>
+          </article>
+          <article id="wallet-card" class="status-card">
+            <span class="label">Wallet</span>
+            <strong id="wallet-display"><span id="wallet-dot" class="wallet-dot disconnected"></span>Not connected</strong>
+            <span id="token-balances" class="small token-balances"></span>
+            <span id="holder-badge" class="badge muted" hidden>Holder discount unknown</span>
+          </article>
+        </section>
+
+        <main class="workspace-grid">
         <section class="panel creation-panel">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">Workspace</p>
-              <h2>Create a render</h2>
-            </div>
-            <span id="submit-state" class="badge">Ready to quote</span>
-          </div>
-
           <div class="workspace-mode-toggle" id="workspace-mode-toggle">
             <button data-workspace-mode="basic">Basic</button>
             <button data-workspace-mode="advanced">Advanced</button>
@@ -220,7 +257,34 @@
           <div id="jobs-list" class="jobs-list"></div>
         </section>
       </section>
-    </div>
+      </div>
+    </section>
+
+    <section class="band" id="features">
+      <div class="band-inner">
+        <h2 class="display">Everything a render needs. Nothing to wire up.</h2>
+        <p class="band-sub">Each job is quoted before you spend a credit, and arrives as a bundle you can publish.</p>
+        <div class="feature-grid">
+          <article class="feature"><span class="tile-kicker">01</span><h3>Quote first</h3><p>Every job is priced up front. Quoting is free and never spends credits.</p></article>
+          <article class="feature"><span class="tile-kicker">02</span><h3>Captions built in</h3><p>Six caption styles, from clean podcast to bold mobile and finance signal.</p></article>
+          <article class="feature"><span class="tile-kicker">03</span><h3>Publish-ready metadata</h3><p>Title, description, tags and a thumbnail, ready for YouTube or Shorts.</p></article>
+          <article class="feature"><span class="tile-kicker">04</span><h3>Pay your way</h3><p>Card via Stripe, or E3D and wE3D on-chain with a holder discount.</p></article>
+          <article class="feature"><span class="tile-kicker">05</span><h3>Agent API</h3><p>Quote and submit over HTTP. Built for agents as much as people.</p></article>
+          <article class="feature"><span class="tile-kicker">06</span><h3>Revisions and archive</h3><p>Tweak thumbnail, metadata or subtitle style, and archive to IPFS.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="cta-inner">
+        <h2 class="display">Make your first video today.</h2>
+        <p>Start with a free sample, or grab the Starter pack for $9.</p>
+        <div class="cta-actions">
+          <a class="button primary" href="#workspace">Open the workspace <span aria-hidden="true">→</span></a>
+          <a class="button ghost" href="/pricing.html">Pricing</a>
+        </div>
+      </div>
+    </section>
 
     <footer class="site-footer">
       <div class="site-footer-inner">
@@ -249,5 +313,14 @@
 
     <script src="/app.js?v=10"></script>
     <script src="/consent.js"></script>
+    <script>
+      // Landing tiles jump to the workspace and pre-select that input mode.
+      document.querySelectorAll('[data-jump-mode]').forEach(function (tile) {
+        tile.addEventListener('click', function () {
+          var tab = document.querySelector('#input-mode-tabs [data-mode="' + tile.dataset.jumpMode + '"]');
+          if (tab) tab.click();
+        });
+      });
+    </script>
   </body>
 </html>
