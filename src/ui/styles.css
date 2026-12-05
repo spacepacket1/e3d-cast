@@ -646,3 +646,8 @@ body:not(.landing) .site-footer { margin-top: 48px; }
 @media (max-width: 760px) {
   .clip-tall { grid-column: span 6; }
 }
+
+.clip-shorts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.clip-shorts .clip-tall { grid-column: auto; }
+@media (max-width: 1120px) { .clip-shorts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .clip-shorts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clip-tall { grid-column: auto; } }
