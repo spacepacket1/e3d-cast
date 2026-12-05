@@ -146,6 +146,18 @@
             <figcaption><strong>Wormhole story</strong><span>A short story turned into a narrated widescreen video.</span></figcaption>
           </figure>
           <div class="clip-shorts">
+            <figure class="clip clip-tall">
+              <video muted loop playsinline preload="none" tabindex="0" role="button" aria-label="Play clip with sound" poster="/samples/birthday-card/thumbnail.jpg" data-preview="/samples/birthday-card/preview.mp4" data-full="/samples/birthday-card/video.mp4"></video>
+              <span class="clip-hint" aria-hidden="true">▶ Click for sound</span>
+              <span class="clip-tag">ai prompt · card · 9:16</span>
+              <figcaption><strong>Birthday video card</strong><span>One sentence in. Two voices, matched B-roll, captions.</span></figcaption>
+            </figure>
+            <figure class="clip clip-tall">
+              <video muted loop playsinline preload="none" tabindex="0" role="button" aria-label="Play clip with sound" poster="/samples/product-short/thumbnail.jpg" data-preview="/samples/product-short/preview.mp4" data-full="/samples/product-short/video.mp4"></video>
+              <span class="clip-hint" aria-hidden="true">▶ Click for sound</span>
+              <span class="clip-tag">ai prompt · short · 9:16</span>
+              <figcaption><strong>Product short</strong><span>A made-up product, scripted and rendered from one line.</span></figcaption>
+            </figure>
           <figure class="clip clip-tall">
             <video muted loop playsinline preload="none" tabindex="0" role="button" aria-label="Play clip with sound" poster="https://gateway.pinata.cloud/ipfs/QmR1E9g8w5ZSaF6oMjxYKuAbbNKtnhmgWw8eBsaSGHDumS" data-preview="/samples/agent-brief/preview.mp4" data-full="https://gateway.pinata.cloud/ipfs/QmcpWLZLWtCdo35GrmAdoNxYB5RLRGLR7sqoqnqUKd52dm"></video>
             <span class="clip-hint" aria-hidden="true">▶ Click for sound</span>
@@ -195,6 +207,7 @@
           <div class="api-actions">
             <a class="button primary" href="/agent.html">API reference <span aria-hidden="true">→</span></a>
             <a class="button ghost" href="/openapi/e3d-cast.yaml">OpenAPI spec</a>
+            <a class="button ghost" href="/account.html">Manage your key</a>
           </div>
         </div>
         <div class="code-window" role="group" aria-label="Example API calls">
@@ -422,6 +435,7 @@ curl -s https://cast.e3d.ai/api/cast/jobs/&lt;jobId&gt;/artifacts \
     </dialog>
 
     <script src="/app.js?v=10"></script>
+    <script src="/session.js?v=1"></script>
     <script src="/consent.js"></script>
     <script>
       // Sample clips: autoplay a small muted preview loop while on screen.

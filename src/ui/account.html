@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your Cast account</title>
+    <meta name="description" content="Manage your Cast credit key, check your balance, and buy credits.">
+    <meta name="robots" content="noindex">
+    <link rel="canonical" href="https://cast.e3d.ai/account.html">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="/e3d_logo_32.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/styles.css?v=7">
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag("consent", "default", {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "denied"
+      });
+    </script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-TPP7LWTWSQ"></script>
+    <script>
+      gtag("js", new Date());
+      gtag("config", "G-TPP7LWTWSQ");
+    </script>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary">
+      <div class="site-nav-inner">
+        <a class="brand" href="/"><img src="/e3d_logo_200.png" alt="" class="brand-logo"><span>Cast</span><span class="brand-sub">by E3D</span></a>
+        <div class="nav-links">
+          <a href="/pricing.html">Pricing</a>
+          <a href="/gallery.html">Gallery</a>
+          <a href="/docs.html">Docs</a>
+          <a href="/agent.html">API</a>
+        </div>
+        <div class="topbar-actions"><a class="button primary small-btn" href="/#workspace">Open workspace</a></div>
+      </div>
+    </nav>
+
+    <main class="agent-page account-page">
+      <h1>Your account</h1>
+      <p class="subhead">Cast has no passwords. Your <strong>credit key</strong> is your login: it is saved in this browser, and anyone who has it can spend your credits.</p>
+
+      <section id="state-card" class="account-state" data-state="loading" aria-live="polite">
+        <span class="session-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="state-title">Checking…</strong>
+          <p id="state-detail" class="small"></p>
+        </div>
+      </section>
+
+      <!-- Signed in -->
+      <div id="signed-in" hidden>
+        <section class="panel account-panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Credits</p><h2>Balance</h2></div>
+            <button id="refresh" class="button ghost small-btn" type="button">Refresh</button>
+          </div>
+          <p class="balance"><strong id="balance">–</strong> <span class="small">credits</span></p>
+          <p id="balance-meta" class="small"></p>
+        </section>
+
+        <section class="panel account-panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Credit key</p><h2>Your key</h2></div>
+          </div>
+          <div class="key-row">
+            <code id="key-display" class="key-display" aria-label="Credit key"></code>
+          </div>
+          <div class="key-actions">
+            <button id="reveal" class="button ghost small-btn" type="button" aria-pressed="false">Reveal</button>
+            <button id="copy" class="button primary small-btn" type="button">Copy key</button>
+            <button id="forget" class="button ghost small-btn danger" type="button">Sign out on this device</button>
+          </div>
+          <p id="key-status" class="small" role="status"></p>
+          <p class="small"><strong>Back it up.</strong> The key is only stored in this browser. If you clear site data or switch browsers you will need to paste it back in, so keep a copy in a password manager. Signing out removes it from this device only. It does not delete your credits.</p>
+        </section>
+
+        <section class="panel account-panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Credits</p><h2>Buy more</h2></div>
+          </div>
+          <div class="stripe-packs">
+            <button class="stripe-pack pack-buy" type="button" data-pack-id="starter"><span class="pack-info"><strong>Starter</strong><span class="pack-meta">2,000 credits · ~4 YouTube renders</span></span><span class="pack-price">$9</span></button>
+            <button class="stripe-pack pack-buy" type="button" data-pack-id="creator"><span class="pack-info"><strong>Creator</strong><span class="pack-meta">10,000 credits · ~20 YouTube renders</span></span><span class="pack-price">$29</span></button>
+            <button class="stripe-pack pack-buy" type="button" data-pack-id="pro"><span class="pack-info"><strong>Pro</strong><span class="pack-meta">50,000 credits · ~100 YouTube renders</span></span><span class="pack-price">$79</span></button>
+          </div>
+          <p id="buy-status" class="small" role="status"></p>
+        </section>
+
+        <section class="panel account-panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Developers</p><h2>Use your key in the API</h2></div>
+            <button id="copy-snippet" class="button ghost small-btn" type="button">Copy snippet</button>
+          </div>
+          <pre id="snippet" class="snippet"></pre>
+          <p class="small">The snippet hides your key until you press Reveal above. The copied version always has the real key. See the <a href="/agent.html">API reference</a> for every endpoint.</p>
+        </section>
+      </div>
+
+      <!-- Signed out or key problem -->
+      <section id="add-key" class="panel account-panel" hidden>
+        <div class="panel-header">
+          <div><p class="eyebrow">Sign in</p><h2 id="add-title">Add your credit key</h2></div>
+        </div>
+        <p class="small">Paste the key you got after buying credits. It starts with <code>e3d_cast_pay_</code>.</p>
+        <form id="add-form" class="add-form" autocomplete="off">
+          <label for="key-input" class="field-label">Credit key</label>
+          <input id="key-input" class="text-input mono" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="e3d_cast_pay_…">
+          <div class="key-actions">
+            <button class="button primary" type="submit">Sign in with this key</button>
+            <a class="button ghost" href="/pricing.html">I need credits</a>
+          </div>
+          <p id="add-status" class="small" role="status"></p>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <span>© 2026 E3D Cast · AI consulting by <a href="https://applied.futco.ai" target="_blank" rel="noreferrer">Applied FutCo AI</a></span>
+        <nav class="footer-links">
+          <a href="/terms.html">Terms</a>
+          <a href="/privacy.html">Privacy</a>
+          <a href="/refund.html">Refunds</a>
+          <a href="mailto:support@e3d.ai">support@e3d.ai</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="/session.js?v=1"></script>
+    <script>
+      (function () {
+        var S = window.CastSession;
+        var $ = function (id) { return document.getElementById(id); };
+        var revealed = false;
+
+        function setState(state, title, detail) {
+          $('state-card').dataset.state = state;
+          $('state-title').textContent = title;
+          $('state-detail').textContent = detail || '';
+        }
+
+        function snippet(key) {
+          return [
+            'curl -s https://cast.e3d.ai/api/payments/credits/balance?product=cast \\',
+            '  -H \'Authorization: Bearer ' + key + '\''
+          ].join('\n');
+        }
+
+        function renderKey() {
+          var key = S.getKey();
+          $('key-display').textContent = revealed ? key : S.maskKey(key);
+          $('reveal').textContent = revealed ? 'Hide' : 'Reveal';
+          $('reveal').setAttribute('aria-pressed', String(revealed));
+          $('snippet').textContent = snippet(revealed ? key : S.maskKey(key));
+        }
+
+        function showSignedOut(kind) {
+          $('signed-in').hidden = true;
+          $('key-display').textContent = '';
+          $('snippet').textContent = '';
+          $('add-key').hidden = false;
+          $('add-title').textContent = kind === 'invalid' ? 'Replace your credit key' : 'Add your credit key';
+        }
+
+        function load(force) {
+          var key = S.getKey();
+          revealed = false;
+          $('key-status').textContent = '';
+          if (!key) {
+            setState('out', 'Not signed in', 'There is no credit key on this device. Add one below to see your balance and create videos.');
+            showSignedOut('none');
+            return;
+          }
+          setState('loading', 'Checking your key…', '');
+          S.fetchBalance(key, { force: force }).then(function (result) {
+            if (S.getKey() !== key) return;
+            if (result.kind === 'ok') {
+              setState('in', 'Signed in', 'This browser is using a valid credit key.');
+              $('signed-in').hidden = false;
+              $('add-key').hidden = true;
+              $('balance').textContent = Number(result.credits).toLocaleString();
+              var d = result.detail || {};
+              var bits = [];
+              if (d.discountSource) bits.push('Discount source: ' + d.discountSource);
+              if (d.creditRate) bits.push(d.creditRate);
+              $('balance-meta').textContent = bits.join(' · ');
+              renderKey();
+            } else if (result.kind === 'invalid') {
+              setState('bad', 'Key not recognized', 'The key saved on this device was not found. Paste a different key below, or sign out to clear it.');
+              showSignedOut('invalid');
+            } else {
+              setState('warn', 'Signed in, balance unavailable', 'We could not reach the server just now. Your key is still saved. Try Refresh in a moment.');
+              $('signed-in').hidden = false;
+              $('add-key').hidden = true;
+              $('balance').textContent = '–';
+              $('balance-meta').textContent = '';
+              renderKey();
+            }
+          });
+        }
+
+        $('refresh').addEventListener('click', function () { load(true); });
+        $('reveal').addEventListener('click', function () { revealed = !revealed; renderKey(); });
+
+        function copy(text, statusEl, okMessage) {
+          var done = function () { statusEl.textContent = okMessage; setTimeout(function () { statusEl.textContent = ''; }, 2500); };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { statusEl.textContent = 'Copy failed. Press Reveal and select the text instead.'; });
+          } else {
+            statusEl.textContent = 'Copy is not available here. Press Reveal and select the text instead.';
+          }
+        }
+        $('copy').addEventListener('click', function () { copy(S.getKey(), $('key-status'), 'Key copied to your clipboard.'); });
+        $('copy-snippet').addEventListener('click', function () { copy(snippet(S.getKey()), $('key-status'), 'Snippet copied with your real key.'); });
+
+        $('forget').addEventListener('click', function () {
+          if (!window.confirm('Remove the credit key from this device? Your credits are not deleted, but you will need the key to use them again. Make sure you have a copy.')) return;
+          S.clearKey();
+          $('key-input').value = '';
+          load();
+        });
+
+        $('add-form').addEventListener('submit', function (event) {
+          event.preventDefault();
+          var key = $('key-input').value.trim();
+          var status = $('add-status');
+          if (!S.KEY_PATTERN.test(key)) {
+            status.textContent = 'That does not look like a Cast credit key. It should start with e3d_cast_pay_.';
+            return;
+          }
+          status.textContent = 'Checking key…';
+          S.fetchBalance(key, { force: true }).then(function (result) {
+            if (result.kind === 'ok') {
+              S.setKey(key);
+              $('key-input').value = '';
+              status.textContent = '';
+              load();
+            } else if (result.kind === 'invalid') {
+              status.textContent = 'That key was not found. Check for typos or a missing character.';
+            } else {
+              status.textContent = 'Could not reach the server to check the key. Try again in a moment.';
+            }
+          });
+        });
+
+        document.querySelectorAll('.pack-buy').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var status = $('buy-status');
+            var original = button.innerHTML;
+            button.disabled = true;
+            status.textContent = 'Opening Stripe Checkout…';
+            fetch('/api/payments/stripe/checkout', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ product: 'cast', packId: button.dataset.packId, existingCreditKey: S.getKey() || undefined }),
+            }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (data) { return { r: r, data: data }; }); })
+              .then(function (res) {
+                if (!res.r.ok || !res.data.url) throw new Error(res.data.error || 'Could not start checkout (HTTP ' + res.r.status + ')');
+                window.location.href = res.data.url;
+              })
+              .catch(function (error) {
+                button.disabled = false;
+                button.innerHTML = original;
+                status.textContent = error.message || 'Could not start checkout.';
+              });
+          });
+        });
+
+        window.addEventListener('storage', function (event) { if (event.key === 'cast-ui-state-v1') load(); });
+        load();
+      }());
+    </script>
+    <script src="/consent.js"></script>
+  </body>
+</html>
