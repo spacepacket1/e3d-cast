@@ -82,7 +82,11 @@
       <hr class="section-divider">
 
       <h2 id="mcp">Use Cast from an AI agent (MCP)</h2>
-      <p>Cast ships an <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer">MCP</a> server, so Claude, Cursor and other MCP clients can quote, make and download videos without any HTTP code. It runs on your machine, uses your credit key, and caps what a single video can cost.</p>
+      <p>Cast ships an <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer">MCP</a> server, so Claude, Cursor and other MCP clients can quote, make and download videos without any HTTP code. Use the hosted server (sign in with your Cast credit key, nothing to install) or run it locally. Either way a single video's cost is capped.</p>
+      <p><strong>Hosted:</strong> in Claude, add a custom connector with URL <code>https://cast.e3d.ai/mcp</code>, or in Claude Code:</p>
+      <pre>claude mcp add --transport http cast https://cast.e3d.ai/mcp</pre>
+      <p>You sign in on cast.e3d.ai and approve the app; revoke it any time under <a href="/account.html">Account &rarr; Connected apps</a>. Hosted limits: 500 credits per video, 1,500 per day. Downloads come back as 15-minute links.</p>
+      <p><strong>Local</strong> (runs on your machine, uses your key directly):</p>
       <pre>claude mcp add cast -e CAST_CREDIT_KEY=e3d_cast_pay_&lt;key&gt; -- npx -y github:spacepacket1/e3d-cast</pre>
       <p>Or in a client's JSON config:</p>
       <pre>{

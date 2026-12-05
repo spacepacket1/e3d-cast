@@ -95,6 +95,16 @@
           <p id="buy-status" class="small" role="status"></p>
         </section>
 
+        <section class="panel account-panel" id="connected">
+          <div class="panel-header">
+            <div><p class="eyebrow">AI assistants</p><h2>Connected apps</h2></div>
+          </div>
+          <p class="small">Apps you connected to Cast through Claude, Cursor or another MCP client. Each can make videos with your credits, within limits. Disconnect any you no longer use.</p>
+          <ul id="grant-list" class="grant-list"></ul>
+          <p id="grant-empty" class="small" hidden>No connected apps. To connect one, add <code>https://cast.e3d.ai/mcp</code> as a connector in your AI app. <a href="/agent.html#mcp">How</a></p>
+          <p id="grant-status" class="small" role="status"></p>
+        </section>
+
         <section class="panel account-panel">
           <div class="panel-header">
             <div><p class="eyebrow">Developers</p><h2>Use your key in the API</h2></div>
@@ -194,6 +204,7 @@
               if (d.creditRate) bits.push(d.creditRate);
               $('balance-meta').textContent = bits.join(' · ');
               renderKey();
+              loadGrants();
             } else if (result.kind === 'invalid') {
               setState('bad', 'Key not recognized', 'The key saved on this device was not found. Paste a different key below, or sign out to clear it.');
               showSignedOut('invalid');
@@ -206,6 +217,41 @@
               renderKey();
             }
           });
+        }
+
+        function loadGrants() {
+          var key = S.getKey();
+          var list = $('grant-list');
+          list.textContent = '';
+          fetch('/oauth/grants', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: '{}' })
+            .then(function (r) { return r.ok ? r.json() : { grants: [] }; })
+            .then(function (data) {
+              var grants = data.grants || [];
+              $('grant-empty').hidden = grants.length > 0;
+              grants.forEach(function (g) {
+                var li = document.createElement('li');
+                li.className = 'grant-item';
+                var info = document.createElement('div');
+                var name = document.createElement('strong');
+                name.textContent = g.client_name;
+                var meta = document.createElement('span');
+                meta.className = 'small';
+                meta.textContent = 'Connected ' + new Date(g.created_at).toLocaleDateString() + (g.last_used_at ? ' · last used ' + new Date(g.last_used_at).toLocaleDateString() : ' · not used yet');
+                info.appendChild(name); info.appendChild(document.createElement('br')); info.appendChild(meta);
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'button ghost small-btn danger';
+                button.textContent = 'Disconnect';
+                button.addEventListener('click', function () {
+                  button.disabled = true;
+                  fetch('/oauth/grants/revoke', { method: 'POST', headers: { authorization: 'Bearer ' + S.getKey(), 'content-type': 'application/json' }, body: JSON.stringify({ id: g.id }) })
+                    .then(function (r) { $('grant-status').textContent = r.ok ? name.textContent + ' was disconnected.' : 'Could not disconnect it. Try again.'; loadGrants(); });
+                });
+                li.appendChild(info); li.appendChild(button);
+                list.appendChild(li);
+              });
+            })
+            .catch(function () { /* leave the list empty */ });
         }
 
         $('refresh').addEventListener('click', function () { load(true); });

@@ -730,3 +730,6 @@ body:not(.landing) .site-footer { margin-top: 48px; }
 .snippet { margin: 0 0 10px; font-size: 0.78rem; }
 .account-panel h2 { margin: 0; }
 .account-panel .eyebrow { margin-bottom: 4px; }
+
+.grant-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.grant-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }

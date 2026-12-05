@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Connect to Cast</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/styles.css?v=7">
+    <style>
+      body { background: var(--bg-soft); }
+      .connect-wrap { max-width: 520px; margin: 0 auto; padding: 40px 20px 60px; }
+      .connect-brand { display: flex; align-items: center; gap: 9px; justify-content: center; margin-bottom: 22px; font-family: var(--display); font-weight: 800; font-size: 1.8rem; text-transform: uppercase; }
+      .connect-brand img { height: 28px; }
+      .connect-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: 28px; display: grid; gap: 16px; }
+      .connect-card h1 { font-size: 2.2rem; }
+      .connect-card ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+      .connect-card .no li::marker { color: var(--danger); }
+      .connect-card .yes li::marker { color: var(--success); }
+      .connect-who { padding: 12px 14px; border-radius: var(--radius); background: var(--bg-soft); border: 1px solid var(--line); font-size: 0.92rem; }
+      .connect-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+      .connect-buttons .button { flex: 1 1 140px; }
+      .connect-error { color: var(--danger); font-weight: 600; }
+      .linklike { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+      .connect-small { font-size: 0.82rem; color: var(--muted); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="connect-wrap">
+      <div class="connect-brand"><img src="/e3d_logo_200.png" alt="">Cast</div>
+
+      <section id="loading" class="connect-card" aria-live="polite"><p>Checking this request…</p></section>
+
+      <section id="fatal" class="connect-card" hidden>
+        <h1>Cannot connect</h1>
+        <p id="fatal-msg"></p>
+        <p><a href="/">Back to Cast</a></p>
+      </section>
+
+      <section id="signin" class="connect-card" hidden>
+        <h1>Sign in to continue</h1>
+        <p><strong id="signin-app"></strong> wants to use your Cast account. Cast has no passwords: your <strong>credit key</strong> is your login.</p>
+        <form id="signin-form" autocomplete="off">
+          <label for="key-input" class="field-label">Credit key</label>
+          <input id="key-input" class="text-input mono" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="e3d_cast_pay_…">
+          <div class="connect-buttons" style="margin-top:12px">
+            <button class="button primary" type="submit">Continue</button>
+            <a class="button ghost" href="/pricing.html" target="_blank" rel="noreferrer">I need credits</a>
+          </div>
+          <p id="signin-status" class="small connect-error" role="status"></p>
+        </form>
+      </section>
+
+      <section id="consent" class="connect-card" hidden>
+        <h1>Connect <span id="app-name"></span> to Cast?</h1>
+        <p class="connect-who" id="who"></p>
+        <div>
+          <p><strong>It will be able to</strong></p>
+          <ul class="yes">
+            <li>Get price quotes (free)</li>
+            <li>Make videos using your credits, up to <span id="cap-video">500</span> credits per video and <span id="cap-day">1,500</span> per day</li>
+            <li>Check progress and get download links for your videos</li>
+            <li>See your credit balance</li>
+          </ul>
+        </div>
+        <div>
+          <p><strong>It will not be able to</strong></p>
+          <ul class="no">
+            <li>See or copy your credit key</li>
+            <li>Buy credits or change your account</li>
+            <li>Publish or email anything</li>
+          </ul>
+        </div>
+        <p id="consent-error" class="connect-error" role="alert"></p>
+        <div class="connect-buttons">
+          <button id="allow" class="button primary" type="button">Allow</button>
+          <button id="deny" class="button ghost" type="button">Cancel</button>
+        </div>
+        <p class="connect-small">After you allow, you will be sent to <strong id="redirect-host"></strong>. You can disconnect it any time under <a href="/account.html" target="_blank" rel="noreferrer">Your account → Connected apps</a>.</p>
+        <p class="connect-small"><button id="switch-key" class="linklike" type="button">Use a different credit key</button></p>
+      </section>
+    </main>
+
+    <script src="/session.js?v=1"></script>
+    <script>
+      (function () {
+        var S = window.CastSession;
+        var $ = function (id) { return document.getElementById(id); };
+        var q = new URLSearchParams(location.search);
+        var params = {};
+        ['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'response_type'].forEach(function (k) { params[k] = q.get(k) || ''; });
+        var info = null;
+        var creditKey = '';
+
+        function show(id) {
+          ['loading', 'fatal', 'signin', 'consent'].forEach(function (s) { $(s).hidden = s !== id; });
+        }
+        function fatal(message) { $('fatal-msg').textContent = message; show('fatal'); }
+        var fmt = function (n) { return Number(n).toLocaleString(); };
+
+        function showConsent(credits) {
+          $('app-name').textContent = info.name;
+          $('who').textContent = 'Signed in with your Cast credit key (' + fmt(credits) + ' credits).';
+          $('redirect-host').textContent = info.redirect_host || 'the app';
+          if (info.limits && info.limits.max_credits_per_video) $('cap-video').textContent = fmt(info.limits.max_credits_per_video);
+          if (info.limits && info.limits.max_credits_per_day) $('cap-day').textContent = fmt(info.limits.max_credits_per_day);
+          show('consent');
+        }
+
+        function useKey(key) {
+          return S.fetchBalance(key, { force: true }).then(function (result) {
+            if (result.kind === 'ok') { creditKey = key; showConsent(result.credits); return true; }
+            return result.kind;
+          });
+        }
+
+        function decide(decision) {
+          $('consent-error').textContent = '';
+          $('allow').disabled = true; $('deny').disabled = true;
+          fetch('/oauth/approve', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              decision: decision,
+              client_id: params.client_id,
+              redirect_uri: params.redirect_uri,
+              state: params.state || undefined,
+              code_challenge: params.code_challenge,
+              code_challenge_method: params.code_challenge_method,
+              credit_key: creditKey,
+            }),
+          }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+              if (!res.ok || !res.d.redirect_to) throw new Error(res.d.error_description || 'Could not complete the connection.');
+              $('allow').textContent = decision === 'allow' ? 'Connecting…' : 'Cancelled';
+              window.location.replace(res.d.redirect_to);
+            })
+            .catch(function (error) {
+              $('allow').disabled = false; $('deny').disabled = false;
+              $('consent-error').textContent = error.message;
+            });
+        }
+
+        $('allow').addEventListener('click', function () { decide('allow'); });
+        $('deny').addEventListener('click', function () { decide('deny'); });
+        $('switch-key').addEventListener('click', function () { $('signin-app').textContent = info.name; $('key-input').value = ''; show('signin'); });
+        $('signin-form').addEventListener('submit', function (event) {
+          event.preventDefault();
+          var key = $('key-input').value.trim();
+          var status = $('signin-status');
+          if (!S.KEY_PATTERN.test(key)) { status.textContent = 'That does not look like a Cast credit key. It starts with e3d_cast_pay_.'; return; }
+          status.textContent = 'Checking…';
+          useKey(key).then(function (result) {
+            if (result === true) { status.textContent = ''; return; }
+            status.textContent = result === 'invalid' ? 'That key was not found.' : 'Could not check the key right now. Try again.';
+          });
+        });
+
+        if (params.response_type !== 'code' || params.code_challenge_method !== 'S256' || !params.code_challenge) {
+          return fatal('This connection request is incomplete or uses an unsupported security method. Go back to the app and try connecting again.');
+        }
+        var url = '/oauth/client?client_id=' + encodeURIComponent(params.client_id) + '&redirect_uri=' + encodeURIComponent(params.redirect_uri);
+        fetch(url).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
+          if (!res.ok) return fatal(res.d.error_description || 'This request is not valid.');
+          info = res.d;
+          var saved = S.getKey();
+          if (!saved) { $('signin-app').textContent = info.name; show('signin'); return; }
+          useKey(saved).then(function (result) {
+            if (result === true) return;
+            $('signin-app').textContent = info.name;
+            $('signin-status').textContent = result === 'invalid' ? 'The key saved in this browser was not found. Enter a different one.' : '';
+            show('signin');
+          });
+        }).catch(function () { fatal('Could not reach Cast. Check your connection and try again.'); });
+      }());
+    </script>
+  </body>
+</html>

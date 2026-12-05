@@ -1,5 +1,36 @@
 # Cast MCP server
 
+Two ways to use it: the **hosted** server at `https://cast.e3d.ai/mcp` (sign in through the Cast website, nothing to
+install) or the **local** stdio server (below). Both expose the same tools.
+
+## Hosted (recommended)
+
+Claude.ai / Claude Desktop: Settings -> Connectors -> Add custom connector -> `https://cast.e3d.ai/mcp`. A Cast sign-in
+page opens; paste your credit key, review what the app may do, and approve.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http cast https://cast.e3d.ai/mcp
+```
+
+Then run `/mcp` in Claude Code and choose Authenticate. Clients without OAuth support can send the credit key directly
+as `Authorization: Bearer e3d_cast_pay_...`.
+
+How sign-in works: OAuth 2.1 with PKCE (S256 only) and dynamic client registration. Your credit key is checked, then
+stored encrypted (AES-256-GCM) on the server; the app only ever receives a revocable access token (1 hour) and a
+rotating refresh token (30 days). Reuse of a refresh token or authorization code revokes the grant. See and revoke
+connected apps at https://cast.e3d.ai/account.html ("Connected apps").
+
+Hosted limits (stricter than local): 500 credits per video, 1500 credits per day per connection, 60 requests per
+minute, wait up to 60 s per poll. The server cannot write files, so `cast_download_artifact` is replaced by
+`cast_get_download_link` (a 15-minute link). Self-hosters configure the hosted server with `CAST_HOSTED_MCP=off`,
+`CAST_HOSTED_MCP_MAX_CREDITS`, `CAST_HOSTED_MCP_DAILY_CREDITS`, `CAST_OAUTH_DIR` (default `<storage>/oauth`),
+`CAST_OAUTH_SECRET` (64 hex chars or any string; otherwise a 0600 `secret.key` is generated in the OAuth dir) and
+`CAST_PUBLIC_BASE_URL`.
+
+## Local (stdio)
+
 `bin/e3d-cast-mcp.js` is a [Model Context Protocol](https://modelcontextprotocol.io) server (stdio) that lets an AI agent
 quote, make and download Cast videos. It is zero-dependency Node (>= 20) and runs on the user's machine; it talks to
 `https://cast.e3d.ai` with the user's own credit key.
@@ -39,7 +70,8 @@ Get a credit key by buying credits at https://cast.e3d.ai and copying it from ht
 | `cast_quote` | no | Estimate the cost of a video before making it |
 | `cast_create_video` | **yes** | Start a render. Requires `max_credits`; quotes first and refuses if the estimate is higher |
 | `cast_get_job` | no | Job status; `wait_seconds` (max 120) waits for completion and lists artifacts |
-| `cast_download_artifact` | no | Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
+| `cast_download_artifact` | no | (local only) Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
+| `cast_get_download_link` | no | (hosted only) Temporary download URL for an artifact |
 | `cast_get_balance` | no | Credit balance for the configured key |
 
 Inputs (`kind`): `prompt` (a topic; Cast writes the script), `card` (greeting card, with `occasion`), `transcript`
@@ -83,4 +115,4 @@ Anything that spends money is bounded, and the server never publishes or emails 
 
 ## Tests
 
-`node --test test/mcp.test.js` runs against a stub API (no network, no credits), including a real stdio child process.
+`npm test` runs (including `test/oauth-mcp.test.js` for the hosted flow) against stub APIs (no network, no credits), including a real stdio child process.

@@ -131,9 +131,10 @@ function summarizeArtifacts(artifacts) {
 
 // ---- tools --------------------------------------------------------------
 
-function createTools({ client, config }) {
+function createTools({ client, config, hooks = {}, hosted = null }) {
   const hardCap = config.maxCredits;
   const downloadDir = config.downloadDir;
+  const maxWait = config.maxWaitSeconds || 120;
 
   const requestProps = {
     kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file.' },
@@ -236,6 +237,8 @@ function createTools({ client, config }) {
           throw fail(`Nothing spent. The estimate is ${estimate} credits, which is above your max_credits of ${max}. Raise max_credits or shorten the input.`);
         }
 
+        if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
+
         const built = buildSubmit(args);
         const key = idempotencyKey(args, built);
         const job = await client.json(built.path, {
@@ -244,6 +247,7 @@ function createTools({ client, config }) {
           auth: true,
           headers: { 'idempotency-key': key },
         });
+        if (hooks.afterSpend) hooks.afterSpend(Number(job.spentCredits) || 0);
         const data = {
           job_id: job.jobId,
           status: job.status,
@@ -254,18 +258,18 @@ function createTools({ client, config }) {
         };
         if (typeof job.generatedText === 'string') data.script_preview = job.generatedText.slice(0, 1200);
         const text = `Started ${job.jobId} (${job.status}). Spent ${job.spentCredits} credits, ${data.balance_credits} left. ` +
-          `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds 90 to wait for the render.`;
+          `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds ${Math.min(90, maxWait)} to wait for the render.`;
         return ok(text, data);
       },
     },
     {
       name: 'cast_get_job',
-      description: 'Check a video job. With wait_seconds it waits until the job finishes (up to 120s) so you can poll in one call. When it has succeeded, the artifact list (video, captions, thumbnail, metadata) is included. Free.',
+      description: 'Check a video job. With wait_seconds it waits until the job finishes so you can poll in one call. When it has succeeded, the artifact list (video, captions, thumbnail, metadata) is included. Free.',
       inputSchema: {
         type: 'object',
         properties: {
           job_id: { type: 'string', description: 'A job id like cast_job_0123abcd...' },
-          wait_seconds: { type: 'integer', minimum: 0, maximum: 120, description: 'Wait up to this long for the job to finish. Default 0.' },
+          wait_seconds: { type: 'integer', minimum: 0, maximum: maxWait, description: `Wait up to this long (max ${maxWait}s) for the job to finish. Default 0.` },
         },
         required: ['job_id'],
         additionalProperties: false,
@@ -273,7 +277,7 @@ function createTools({ client, config }) {
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler(args, ctx) {
         if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
-        const waitMs = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), 120) * 1000;
+        const waitMs = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
         const deadline = Date.now() + waitMs;
         let job;
         for (;;) {
@@ -354,9 +358,35 @@ function createTools({ client, config }) {
         return ok(`Saved ${artifactId} to ${finalPath} (${bytes} bytes, SHA-256 verified).`, data);
       },
     },
+    ...(hosted ? [{
+      name: 'cast_get_download_link',
+      description: 'Get a temporary download link (valid 15 minutes) for a finished job\'s file: video (default), captions, thumbnail, metadata, social_copy, source_transcript or manifest. Give the link to the user; it works in a browser without signing in. Free.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'A job id like cast_job_0123abcd...' },
+          artifact_id: { type: 'string', description: 'Which file. Default video.' },
+        },
+        required: ['job_id'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      async handler(args) {
+        if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
+        const artifactId = args.artifact_id || 'video';
+        if (!ARTIFACT_ID.test(artifactId)) throw fail('artifact_id must be lowercase letters, digits or underscores');
+        const list = await client.json(`/api/cast/jobs/${args.job_id}/artifacts`, { auth: true });
+        const artifacts = list.artifacts || list;
+        const meta = artifacts.find((a) => a.artifactId === artifactId);
+        if (!meta) throw fail(`No artifact "${artifactId}" on this job. Available: ${artifacts.map((a) => a.artifactId).join(', ') || 'none (is the job finished?)'}`);
+        const link = hosted.makeDownloadLink(args.job_id, artifactId, meta);
+        const data = { url: link.url, expires_in_seconds: link.expiresInSeconds, artifact_id: artifactId, type: meta.type, bytes: meta.bytes };
+        return ok(`Download link (valid ${Math.round(link.expiresInSeconds / 60)} minutes): ${link.url}`, data);
+      },
+    }] : []),
   ];
 
-  return tools;
+  return hosted ? tools.filter((t) => t.name !== 'cast_download_artifact') : tools;
 }
 
 function errorText(error, key) {

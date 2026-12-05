@@ -35,15 +35,18 @@ function loadConfig(env = process.env) {
 
 const INSTRUCTIONS = [
   'Cast turns a topic, a transcript or an audio URL into a finished captioned video.',
-  'Workflow: cast_quote first (free), then cast_create_video with max_credits (spends credits), then cast_get_job with wait_seconds until it succeeds, then cast_download_artifact to save the video.',
+  'Workflow: cast_quote first (free), then cast_create_video with max_credits (spends credits), then cast_get_job with wait_seconds until it succeeds, then cast_download_artifact (or, on the hosted server, cast_get_download_link) to get the video.',
   'Never create a video unless the user asked for one. Tell the user the quoted cost before spending.',
   'Cast does not publish or email anything; it only produces files.',
 ].join(' ');
 
-function createServer({ env = process.env, write, log = () => {}, fetchImpl } = {}) {
-  const config = loadConfig(env);
+// Local stdio mode reads everything from the environment. Hosted mode (src/mcp/http.js) passes the caller's key
+// explicitly and overrides config, so a CAST_CREDIT_KEY in the server's own environment is never used for a caller.
+function createServer({ env = process.env, write, log = () => {}, fetchImpl, key, configOverrides, hooks, hosted } = {}) {
+  const config = Object.assign(loadConfig(env), configOverrides || {});
+  if (key !== undefined) config.key = key;
   const client = createClient({ baseUrl: config.baseUrl, key: config.key, timeoutMs: config.timeoutMs, fetchImpl });
-  const tools = createTools({ client, config });
+  const tools = createTools({ client, config, hooks, hosted });
   const byName = new Map(tools.map((t) => [t.name, t]));
   let activeSpends = 0;
   let initialized = false;
@@ -145,4 +148,4 @@ function runStdio() {
   rl.on('close', () => { Promise.allSettled([...pending]).then(() => process.exit(0)); });
 }
 
-module.exports = { createServer, loadConfig, runStdio, SUPPORTED_PROTOCOLS };
+module.exports = { createServer, loadConfig, runStdio, SUPPORTED_PROTOCOLS, INSTRUCTIONS };

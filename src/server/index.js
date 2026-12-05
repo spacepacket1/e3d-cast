@@ -5,6 +5,9 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { URL } = require('url');
+const { createStore } = require('../oauth/store');
+const { createOAuth } = require('../oauth/handlers');
+const { createMcpHttp } = require('../mcp/http');
 
 function loadDotEnv(cwd) {
   const filePath = path.join(cwd, '.env');
@@ -302,7 +305,37 @@ function createServer(config = {}) {
 
   ensureDir(uploadDir);
 
-  return http.createServer(async (req, res) => {
+  // Hosted MCP + OAuth ("Connect Cast to Claude"). Disable with CAST_HOSTED_MCP=off.
+  const hostedMcpOn = getEnv('CAST_HOSTED_MCP', 'on') !== 'off' && config.hostedMcp !== false;
+  let oauth = null;
+  let mcpHttp = null;
+  let oauthStore = null;
+  if (hostedMcpOn) {
+    const issuer = (config.publicBaseUrl || publicBaseUrl).replace(/\/+$/, '');
+    const oauthDir = config.oauthDir || getEnv('CAST_OAUTH_DIR', path.join(getEnv('CAST_STORAGE_DIR', '/tmp/e3d-pod2vid'), 'oauth'));
+    oauthStore = createStore({ dir: oauthDir, secret: config.oauthSecret || getEnv('CAST_OAUTH_SECRET', '') });
+    const verifyKey = async (key) => {
+      try {
+        const response = await fetch(new URL('/api/payments/credits/balance?product=cast', targetBaseUrl), {
+          headers: { authorization: `Bearer ${key}` },
+          redirect: 'manual',
+        });
+        if (response.ok) return { ok: true };
+        if ([401, 403, 404].includes(response.status)) return { ok: false, kind: 'invalid' };
+        return { ok: false, kind: 'error' };
+      } catch (_error) {
+        return { ok: false, kind: 'error' };
+      }
+    };
+    const mcpLimits = {
+      maxCredits: Number(getEnv('CAST_HOSTED_MCP_MAX_CREDITS', '500')),
+      dailyCredits: Number(getEnv('CAST_HOSTED_MCP_DAILY_CREDITS', '1500')),
+    };
+    oauth = createOAuth({ store: oauthStore, issuer, uiDir, verifyKey, limits: mcpLimits });
+    mcpHttp = createMcpHttp({ store: oauthStore, issuer, apiBaseUrl: targetBaseUrl, limits: mcpLimits });
+  }
+
+  const server = http.createServer(async (req, res) => {
     try {
       // Refuse anything that is not a plain path before any routing: the routes below test the parsed pathname while the forwarders
       // use the raw request target, and for "//host/..." those disagree.
@@ -310,6 +343,8 @@ function createServer(config = {}) {
         return json(res, 400, { error: 'invalid request target', code: 'BAD_REQUEST_TARGET' });
       }
       const requestUrl = new URL(req.url, 'http://127.0.0.1');
+      if (oauth && (await oauth.handle(req, res, requestUrl))) return;
+      if (mcpHttp && (await mcpHttp.handle(req, res, requestUrl))) return;
       if (req.method === 'GET' && requestUrl.pathname === '/ui-api/config') {
         return json(res, 200, {
           publicBaseUrl,
@@ -365,6 +400,8 @@ function createServer(config = {}) {
       });
     }
   });
+  server.on('close', () => { if (oauthStore) oauthStore.stop(); });
+  return server;
 }
 
 if (require.main === module) {
