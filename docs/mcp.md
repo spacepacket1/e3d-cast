@@ -1,0 +1,86 @@
+# Cast MCP server
+
+`bin/e3d-cast-mcp.js` is a [Model Context Protocol](https://modelcontextprotocol.io) server (stdio) that lets an AI agent
+quote, make and download Cast videos. It is zero-dependency Node (>= 20) and runs on the user's machine; it talks to
+`https://cast.e3d.ai` with the user's own credit key.
+
+## Install
+
+Claude Code:
+
+```bash
+claude mcp add cast -e CAST_CREDIT_KEY=e3d_cast_pay_... -- npx -y github:spacepacket1/e3d-cast
+```
+
+Claude Desktop, Cursor, VS Code and other clients (JSON config):
+
+```json
+{
+  "mcpServers": {
+    "cast": {
+      "command": "npx",
+      "args": ["-y", "github:spacepacket1/e3d-cast"],
+      "env": { "CAST_CREDIT_KEY": "e3d_cast_pay_..." }
+    }
+  }
+}
+```
+
+From a clone: `node /path/to/e3d-cast/bin/e3d-cast-mcp.js`.
+
+Get a credit key by buying credits at https://cast.e3d.ai and copying it from https://cast.e3d.ai/account.html.
+`cast_quote` and `cast_capabilities` work with no key at all.
+
+## Tools
+
+| Tool | Spends credits | What it does |
+|---|---|---|
+| `cast_capabilities` | no | Input kinds, presets, tier limits, caption styles |
+| `cast_quote` | no | Estimate the cost of a video before making it |
+| `cast_create_video` | **yes** | Start a render. Requires `max_credits`; quotes first and refuses if the estimate is higher |
+| `cast_get_job` | no | Job status; `wait_seconds` (max 120) waits for completion and lists artifacts |
+| `cast_download_artifact` | no | Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
+| `cast_get_balance` | no | Credit balance for the configured key |
+
+Inputs (`kind`): `prompt` (a topic; Cast writes the script), `card` (greeting card, with `occasion`), `transcript`
+(your own script), `url` (public link to audio). Typical flow: `cast_quote` -> `cast_create_video` ->
+`cast_get_job` with `wait_seconds: 90` -> `cast_download_artifact`.
+
+## Safety model
+
+Anything that spends money is bounded, and the server never publishes or emails anything.
+
+- `max_credits` is required on every `cast_create_video`. The job is refused **before any spend** if the quote is higher.
+- `CAST_MCP_MAX_CREDITS` (default 1000) is a hard ceiling per video that the agent cannot raise.
+- `CAST_MCP_READ_ONLY=1` removes the ability to create videos.
+- Identical create requests within 10 minutes share an idempotency key, so a retried call cannot double-spend. Pass
+  `idempotency_key` to control this yourself.
+- At most `CAST_MCP_MAX_CONCURRENT_SPENDS` (default 2) videos are started at once.
+- There is deliberately no tool to email a card to a recipient or to publish to a platform.
+- The credit key is sent only as a Bearer header to `CAST_API_URL`, redirects are refused, and the key is scrubbed from
+  every tool result, error and log line. Logs go to stderr; stdout carries only protocol messages.
+- Downloads are written only to `CAST_MCP_DOWNLOAD_DIR`, with fixed filenames built from validated ids.
+
+## Configuration
+
+| Variable | Default | |
+|---|---|---|
+| `CAST_CREDIT_KEY` (alias `CAST_API_KEY`) | none | Your credit key |
+| `CAST_API_URL` | `https://cast.e3d.ai` | https only (http allowed for localhost) |
+| `CAST_MCP_MAX_CREDITS` | 1000 | Hard per-video credit ceiling |
+| `CAST_MCP_READ_ONLY` | off | `1` disables `cast_create_video` |
+| `CAST_MCP_DOWNLOAD_DIR` | `./cast-downloads` | Where artifacts are saved |
+| `CAST_MCP_MAX_DOWNLOAD_MB` | 500 | Largest file it will download |
+| `CAST_MCP_MAX_CONCURRENT_SPENDS` | 2 | |
+| `CAST_MCP_TIMEOUT_SEC` | 60 | Per HTTP request |
+
+## Notes
+
+- Transcript jobs send the script both as `input.text` and as `options.transcriptText`. The worker renders
+  `options.transcriptText`; if it is missing the video shows the placeholder "Transcript redacted in queue record".
+- For `prompt` and `card` jobs the quote is an estimate: the render part depends on the generated script length.
+- Artifacts expire after about a week. Download what you want to keep.
+
+## Tests
+
+`node --test test/mcp.test.js` runs against a stub API (no network, no credits), including a real stdio child process.

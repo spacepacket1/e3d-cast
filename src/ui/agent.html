@@ -81,6 +81,23 @@
 
       <hr class="section-divider">
 
+      <h2 id="mcp">Use Cast from an AI agent (MCP)</h2>
+      <p>Cast ships an <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer">MCP</a> server, so Claude, Cursor and other MCP clients can quote, make and download videos without any HTTP code. It runs on your machine, uses your credit key, and caps what a single video can cost.</p>
+      <pre>claude mcp add cast -e CAST_CREDIT_KEY=e3d_cast_pay_&lt;key&gt; -- npx -y github:spacepacket1/e3d-cast</pre>
+      <p>Or in a client's JSON config:</p>
+      <pre>{
+  "mcpServers": {
+    "cast": {
+      "command": "npx",
+      "args": ["-y", "github:spacepacket1/e3d-cast"],
+      "env": { "CAST_CREDIT_KEY": "e3d_cast_pay_&lt;key&gt;" }
+    }
+  }
+}</pre>
+      <p>Tools: <code>cast_capabilities</code>, <code>cast_quote</code> (free), <code>cast_create_video</code> (spends credits, requires <code>max_credits</code>), <code>cast_get_job</code>, <code>cast_download_artifact</code>, <code>cast_get_balance</code>. Quotes and capabilities work without a key. Set <code>CAST_MCP_READ_ONLY=1</code> to disable spending entirely. Full guide: <a href="https://github.com/spacepacket1/e3d-cast/blob/main/docs/mcp.md" target="_blank" rel="noreferrer">docs/mcp.md</a>.</p>
+
+      <hr class="section-divider">
+
       <h2>Endpoints</h2>
 
       <p class="endpoint-label"><span class="method-badge method-get">GET</span> Health</p>
@@ -110,7 +127,8 @@
       "dryRun": true,
       "subtitleStyle": "bold_mobile",
       "title": "My episode",
-      "madeWithCast": true
+      "madeWithCast": true,
+      "transcriptText": "Host: Hello world\nGuest: Welcome to Cast."
     }
   }'</pre>
 

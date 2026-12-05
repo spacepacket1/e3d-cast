@@ -1,0 +1,376 @@
+'use strict';
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
+const { CastApiError, redact } = require('./client');
+
+const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'developer_demo', 'news_brief', 'minimal_subtitles'];
+const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video'];
+const TIERS = ['free', 'starter', 'pro', 'studio'];
+const KINDS = ['prompt', 'card', 'transcript', 'url'];
+const OCCASIONS = ['birthday', 'congratulations', 'custom'];
+const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
+const JOB_ID = /^cast_job_[0-9a-f]{8,64}$/;
+const ARTIFACT_ID = /^[a-z][a-z0-9_]{0,40}$/;
+
+const ACCOUNT_URL = 'https://cast.e3d.ai/account.html';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function fail(message) {
+  const error = new Error(message);
+  error.userFacing = true;
+  return error;
+}
+
+// ---- request building ---------------------------------------------------
+
+function defaultPreset(kind) {
+  return kind === 'url' ? 'short' : 'transcript_short';
+}
+
+function validateRequest(args) {
+  const kind = args.kind;
+  if (!KINDS.includes(kind)) throw fail(`kind must be one of: ${KINDS.join(', ')}`);
+  const preset = args.preset || defaultPreset(kind);
+  if (!PRESETS.includes(preset)) throw fail(`preset must be one of: ${PRESETS.join(', ')}`);
+  const tier = args.tier || 'starter';
+  if (!TIERS.includes(tier)) throw fail(`tier must be one of: ${TIERS.join(', ')}`);
+  if (args.subtitle_style !== undefined && !SUBTITLE_STYLES.includes(args.subtitle_style)) {
+    throw fail(`subtitle_style must be one of: ${SUBTITLE_STYLES.join(', ')}`);
+  }
+  if (args.occasion !== undefined && !OCCASIONS.includes(args.occasion)) {
+    throw fail(`occasion must be one of: ${OCCASIONS.join(', ')}`);
+  }
+  const need = { prompt: 'topic', card: 'topic', transcript: 'transcript', url: 'url' }[kind];
+  const value = args[need];
+  if (typeof value !== 'string' || !value.trim()) throw fail(`${need} is required when kind is "${kind}"`);
+  if (value.length > 200000) throw fail(`${need} is too long`);
+  if (kind === 'url') {
+    let parsed;
+    try { parsed = new URL(value); } catch (_error) { throw fail('url must be a valid https URL to an audio file'); }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw fail('url must be http(s)');
+  }
+  return { kind, preset, tier, value: value.trim() };
+}
+
+function baseOptions(args, extra = {}) {
+  const options = { subtitleStyle: args.subtitle_style || 'bold_mobile', ...extra };
+  return options;
+}
+
+function buildQuote(args) {
+  const { kind, preset, tier, value } = validateRequest(args);
+  if (kind === 'prompt' || kind === 'card') {
+    const body = { preset, tier, options: baseOptions(args), topic: value };
+    if (kind === 'card') body.cardOccasion = args.occasion || 'birthday';
+    return { path: '/api/cast/prompt-to-podcast/quote', body };
+  }
+  const input = kind === 'transcript' ? { kind: 'transcript', text: value } : { kind: 'url', url: value };
+  return { path: '/api/cast/jobs/quote', body: { input, preset, tier, options: baseOptions(args) } };
+}
+
+function buildSubmit(args) {
+  const { kind, preset, tier, value } = validateRequest(args);
+  const options = baseOptions(args, {
+    dryRun: args.dry_run === true,
+    brandEndCard: args.end_card !== false,
+    archiveToIpfs: false,
+    generateThumbnail: true,
+    publish: false,
+  });
+  if (args.title) options.title = String(args.title).slice(0, 200);
+  if (args.description) options.description = String(args.description).slice(0, 2000);
+  if (kind === 'prompt' || kind === 'card') {
+    const body = { preset, tier, options, topic: value };
+    if (kind === 'card') body.cardOccasion = args.occasion || 'birthday';
+    return { path: '/api/cast/prompt-to-podcast', body };
+  }
+  if (kind === 'transcript') {
+    // The worker renders options.transcriptText for transcript jobs. Without it the job renders the placeholder
+    // "Transcript redacted in queue record", so send the text in both places.
+    options.transcriptText = value;
+    return { path: '/api/cast/jobs', body: { input: { kind: 'transcript', text: value }, preset, tier, options } };
+  }
+  options.transcriptionEngine = 'assemblyai';
+  return { path: '/api/cast/jobs', body: { input: { kind: 'url', url: value }, preset, tier, options } };
+}
+
+function idempotencyKey(args, built) {
+  if (args.idempotency_key) {
+    if (!/^[A-Za-z0-9._:-]{8,100}$/.test(args.idempotency_key)) throw fail('idempotency_key must be 8-100 characters: letters, digits, . _ : -');
+    return args.idempotency_key;
+  }
+  // Identical requests inside the same 10-minute window dedupe, so a retried tool call never double-spends.
+  const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
+  const digest = crypto.createHash('sha256').update(JSON.stringify([built.path, built.body, bucket])).digest('hex').slice(0, 24);
+  return `mcp-${digest}`;
+}
+
+// ---- formatting ---------------------------------------------------------
+
+function ok(text, data) {
+  const result = { content: [{ type: 'text', text }] };
+  if (data !== undefined) result.structuredContent = data;
+  return result;
+}
+
+function summarizeArtifacts(artifacts) {
+  return (artifacts || []).map((a) => ({
+    artifact_id: a.artifactId,
+    type: a.type,
+    content_type: a.contentType,
+    bytes: a.bytes,
+    expires_at: a.expiresAt,
+    sha256: a.sha256,
+  }));
+}
+
+// ---- tools --------------------------------------------------------------
+
+function createTools({ client, config }) {
+  const hardCap = config.maxCredits;
+  const downloadDir = config.downloadDir;
+
+  const requestProps = {
+    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file.' },
+    topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
+    transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
+    url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
+    occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
+    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9. Default transcript_short (prompt/card/transcript) or short (url).' },
+    tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
+    subtitle_style: { type: 'string', enum: SUBTITLE_STYLES, description: 'Caption style. Default bold_mobile.' },
+  };
+
+  const tools = [
+    {
+      name: 'cast_capabilities',
+      description: 'Describe what Cast can do: input kinds, output presets, tier limits and caption styles. Free, needs no credit key.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      async handler() {
+        const caps = await client.json('/api/cast/capabilities');
+        const data = {
+          inputs: caps.inputs,
+          presets: caps.presets,
+          caption_styles: SUBTITLE_STYLES,
+          card_occasions: caps.promptToPodcast && caps.promptToPodcast.cardOccasions,
+          tiers: (caps.tiers || []).map((t) => ({
+            id: t.id,
+            max_transcript_chars: t.maxTranscriptChars,
+            max_output_seconds: t.maxOutputDurationSeconds,
+            concurrency: t.concurrency,
+            watermarked: t.watermarked,
+            retention_hours: t.retentionHours,
+          })),
+        };
+        return ok(JSON.stringify(data, null, 2), data);
+      },
+    },
+    {
+      name: 'cast_get_balance',
+      description: 'Show the credit balance for the configured Cast credit key. Free. Credits can be bought at https://cast.e3d.ai/account.html.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      async handler() {
+        const balance = await client.json('/api/payments/credits/balance?product=cast', { auth: true });
+        const data = { credits: balance.credits };
+        return ok(`${Number(balance.credits).toLocaleString()} credits. Buy more or manage your key at ${ACCOUNT_URL}`, data);
+      },
+    },
+    {
+      name: 'cast_quote',
+      description: 'Estimate the credit cost of a video before making it. Free, spends nothing, needs no credit key. Always quote before cast_create_video. For prompt and card jobs the render part is an estimate that depends on the generated script length.',
+      inputSchema: {
+        type: 'object',
+        properties: requestProps,
+        required: ['kind'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      async handler(args) {
+        const built = buildQuote(args);
+        const quote = await client.json(built.path, { method: 'POST', body: built.body });
+        const credits = quote.estimatedCredits;
+        const text = `Estimated cost: ${credits} credits${quote.note ? `. ${quote.note}` : ''}`;
+        return ok(text, { estimated_credits: credits, quote });
+      },
+    },
+    {
+      name: 'cast_create_video',
+      description: 'Make a video. THIS SPENDS CREDITS from the configured credit key. It quotes first and refuses to start if the estimate is above max_credits. Returns a job id immediately; the render takes about one to two minutes, so then call cast_get_job with wait_seconds. Does not publish anywhere and does not email anyone.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...requestProps,
+          max_credits: { type: 'integer', minimum: 1, maximum: hardCap, description: `Most credits you are willing to spend on this video (required, at most ${hardCap}). The job is refused before any spend if the quote is higher.` },
+          title: { type: 'string', description: 'Optional video title.' },
+          description: { type: 'string', description: 'Optional description.' },
+          end_card: { type: 'boolean', description: 'Append the "Made with Cast" end card. Default true.' },
+          dry_run: { type: 'boolean', description: 'Run a watermarked preview that does not render a real video. Default false.' },
+          idempotency_key: { type: 'string', description: 'Optional. Reuse the same key to safely retry without paying twice. By default identical requests within 10 minutes are de-duplicated.' },
+        },
+        required: ['kind', 'max_credits'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      spends: true,
+      async handler(args) {
+        if (config.readOnly) throw fail('This Cast MCP server is in read-only mode (CAST_MCP_READ_ONLY). It cannot create videos.');
+        if (!client.hasKey) {
+          throw fail(`No credit key configured. Set CAST_CREDIT_KEY in the MCP server environment. Get credits at ${ACCOUNT_URL}`);
+        }
+        const max = args.max_credits;
+        if (!Number.isInteger(max) || max < 1) throw fail('max_credits is required: the most credits you are willing to spend, as a whole number');
+        if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
+
+        const quoteReq = buildQuote(args);
+        const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
+        const estimate = Number(quote.estimatedCredits);
+        if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
+        if (estimate > max) {
+          throw fail(`Nothing spent. The estimate is ${estimate} credits, which is above your max_credits of ${max}. Raise max_credits or shorten the input.`);
+        }
+
+        const built = buildSubmit(args);
+        const key = idempotencyKey(args, built);
+        const job = await client.json(built.path, {
+          method: 'POST',
+          body: built.body,
+          auth: true,
+          headers: { 'idempotency-key': key },
+        });
+        const data = {
+          job_id: job.jobId,
+          status: job.status,
+          spent_credits: job.spentCredits,
+          balance_credits: job.balance && job.balance.credits,
+          estimated_seconds: job.estimatedDurationSeconds,
+          idempotency_key: key,
+        };
+        if (typeof job.generatedText === 'string') data.script_preview = job.generatedText.slice(0, 1200);
+        const text = `Started ${job.jobId} (${job.status}). Spent ${job.spentCredits} credits, ${data.balance_credits} left. ` +
+          `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds 90 to wait for the render.`;
+        return ok(text, data);
+      },
+    },
+    {
+      name: 'cast_get_job',
+      description: 'Check a video job. With wait_seconds it waits until the job finishes (up to 120s) so you can poll in one call. When it has succeeded, the artifact list (video, captions, thumbnail, metadata) is included. Free.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'A job id like cast_job_0123abcd...' },
+          wait_seconds: { type: 'integer', minimum: 0, maximum: 120, description: 'Wait up to this long for the job to finish. Default 0.' },
+        },
+        required: ['job_id'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      async handler(args, ctx) {
+        if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
+        const waitMs = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), 120) * 1000;
+        const deadline = Date.now() + waitMs;
+        let job;
+        for (;;) {
+          job = await client.json(`/api/cast/jobs/${args.job_id}`, { auth: true });
+          if (TERMINAL.has(job.status) || Date.now() >= deadline) break;
+          if (ctx && ctx.cancelled && ctx.cancelled()) break;
+          await sleep(Math.min(config.pollMs || 4000, Math.max(0, deadline - Date.now())));
+        }
+        const data = { job_id: args.job_id, status: job.status };
+        if (job.progress !== undefined) data.progress = job.progress;
+        if (job.error) data.error = typeof job.error === 'string' ? job.error : JSON.stringify(job.error).slice(0, 500);
+        if (job.status === 'succeeded') {
+          const list = await client.json(`/api/cast/jobs/${args.job_id}/artifacts`, { auth: true });
+          data.artifacts = summarizeArtifacts(list.artifacts || list);
+        }
+        let text = `${args.job_id}: ${job.status}.`;
+        if (job.status === 'succeeded') text += ' Call cast_download_artifact to save the video (artifact_id "video") to disk.';
+        else if (!TERMINAL.has(job.status)) text += ' Still working. Call again with wait_seconds.';
+        else if (data.error) text += ` Error: ${data.error}`;
+        return ok(text, data);
+      },
+    },
+    {
+      name: 'cast_download_artifact',
+      description: `Download a finished job's file (video, captions, thumbnail, metadata) to this machine, into ${downloadDir}. Checks the SHA-256. Returns the saved path. Artifacts expire after about a week. Free.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'A job id like cast_job_0123abcd...' },
+          artifact_id: { type: 'string', description: 'Which file: video (default), captions, thumbnail, metadata, social_copy, source_transcript or manifest.' },
+        },
+        required: ['job_id'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      async handler(args) {
+        if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
+        const artifactId = args.artifact_id || 'video';
+        if (!ARTIFACT_ID.test(artifactId)) throw fail('artifact_id must be lowercase letters, digits or underscores');
+        const list = await client.json(`/api/cast/jobs/${args.job_id}/artifacts`, { auth: true });
+        const artifacts = list.artifacts || list;
+        const meta = artifacts.find((a) => a.artifactId === artifactId);
+        if (!meta) throw fail(`No artifact "${artifactId}" on this job. Available: ${artifacts.map((a) => a.artifactId).join(', ') || 'none (is the job finished?)'}`);
+        if (meta.bytes > config.maxDownloadBytes) throw fail(`That file is ${meta.bytes} bytes, above the ${config.maxDownloadBytes} byte download limit (CAST_MCP_MAX_DOWNLOAD_MB).`);
+
+        const extension = { mp4: 'mp4', srt: 'srt', thumbnail: 'png', manifest: 'json', metadata: 'json', social_copy: 'json', transcript: 'txt' }[meta.type] || 'bin';
+        fs.mkdirSync(downloadDir, { recursive: true });
+        const finalPath = path.join(downloadDir, `${args.job_id}-${artifactId}.${extension}`);
+        const partPath = `${finalPath}.part`;
+
+        const response = await client.raw(`/api/cast/jobs/${args.job_id}/artifacts/${artifactId}`, { auth: true });
+        if (!response.ok) throw new CastApiError(`Download failed: HTTP ${response.status}`, { status: response.status });
+        if (!response.body) throw fail('Cast returned an empty download');
+
+        const hash = crypto.createHash('sha256');
+        let bytes = 0;
+        const counter = async function* (source) {
+          for await (const chunk of source) {
+            bytes += chunk.length;
+            if (bytes > config.maxDownloadBytes) throw fail('Download exceeded the size limit and was stopped');
+            hash.update(chunk);
+            yield chunk;
+          }
+        };
+        try {
+          await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(partPath));
+        } catch (error) {
+          fs.rmSync(partPath, { force: true });
+          throw error;
+        }
+        const digest = hash.digest('hex');
+        if (meta.sha256 && digest !== meta.sha256) {
+          fs.rmSync(partPath, { force: true });
+          throw fail('The downloaded file did not match its published SHA-256, so it was discarded. Try again.');
+        }
+        fs.renameSync(partPath, finalPath);
+        const data = { path: finalPath, bytes, sha256: digest, artifact_id: artifactId, type: meta.type };
+        return ok(`Saved ${artifactId} to ${finalPath} (${bytes} bytes, SHA-256 verified).`, data);
+      },
+    },
+  ];
+
+  return tools;
+}
+
+function errorText(error, key) {
+  if (error instanceof CastApiError || error.userFacing) {
+    let message = redact(error.message, key);
+    if (error.status === 401 || error.code === 'KEY_NOT_FOUND') {
+      message += ` Check CAST_CREDIT_KEY, or get a key at ${ACCOUNT_URL}`;
+    }
+    if (error.status === 402 || /insufficient/i.test(error.message)) {
+      message += ` Buy credits at ${ACCOUNT_URL}`;
+    }
+    return message;
+  }
+  return `Unexpected error: ${redact(error && error.message || error, key)}`;
+}
+
+module.exports = { createTools, errorText, buildQuote, buildSubmit, idempotencyKey, SUBTITLE_STYLES, PRESETS };

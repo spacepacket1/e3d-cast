@@ -2,16 +2,20 @@
   "name": "e3d-cast",
   "version": "0.1.0",
   "private": true,
-  "description": "Hosted Cast service — UI, worker daemon, and deployment for cast.e3d.ai",
+  "description": "Hosted Cast service \u2014 UI, worker daemon, and deployment for cast.e3d.ai",
   "scripts": {
     "dev": "node src/server/index.js",
     "build": "node scripts/build-ui.js",
     "preview": "CAST_UI_DIR=dist node src/server/index.js",
     "worker": "node src/worker/index.js",
     "smoke:deploy": "node scripts/smoke-deploy.js",
-    "test": "node --test"
+    "test": "node --test",
+    "mcp": "node bin/e3d-cast-mcp.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "bin": {
+    "e3d-cast-mcp": "bin/e3d-cast-mcp.js"
   }
 }
