@@ -68,7 +68,7 @@ Portal: https://claude.ai/directory/manage, Submit new, MCP connector. Needs a p
 **4. Use cases**
 1. Turn a topic into a short captioned video from inside Claude.
 2. Turn an existing script into a narrated video.
-3. Turn a song into a music video (the assistant gives you an upload link for the file).
+3. Turn a song of up to 60 seconds into a music video (the assistant gives you an upload link for the file).
 - Before connecting users need: a Cast credit key (bought on cast.e3d.ai).
 - Reads and writes: both. It reads prices, job status and balance, and it writes by starting paid render jobs.
 
@@ -95,7 +95,7 @@ Portal: https://claude.ai/directory/manage, Submit new, MCP connector. Needs a p
 ### A3. Test script (do this before submitting)
 1. MCP Inspector against `https://cast.e3d.ai/mcp` with a Bearer credit key: list tools, prompts, resources.
 2. In Claude, add the custom connector and sign in.
-3. Run: `cast_capabilities`, `cast_get_balance`, `cast_quote` (topic, then music_space), `cast_make_video` (a short topic video, about 120 credits), `cast_get_job`, `cast_get_download_link`, then `cast_request_upload` and `cast_get_upload` with a small mp3, then `cast_create_video` with the upload.
+3. Run: `cast_capabilities`, `cast_get_balance`, `cast_quote` (topic, then music_space), `cast_make_video` (a short topic video, about 120 credits), `cast_get_job`, `cast_get_download_link`, then `cast_request_upload` and `cast_get_upload` with a small mp3 of 60 seconds or less (longer tracks are refused), then `cast_create_video` with the upload.
 4. Record anything that errors and fix it before submitting.
 
 ### A4. Draft question for Anthropic (send before submitting)
@@ -144,7 +144,7 @@ Five positive and three negative cases are required.
 | P2 | Make a short video about how black holes bend light. | `cast_make_video` | Quotes within the default limit, starts the render, returns a download link or a job id that is still running |
 | P3 | Turn this script into a narrated video: Host: Welcome to the show... | `cast_make_video` | Sends the script as a transcript, returns the result as in P2 |
 | P4 | Is my video cast_job_[id] finished? | `cast_get_job` | Returns the status and, when done, a download link |
-| P5 | Make a music video from this song (mp3 attached), calm and slow. | `cast_request_upload`, `cast_get_upload`, `cast_make_video` | Gives an upload link, waits for the file, then starts a music_space job |
+| P5 | Make a music video from this song (mp3 of 60 seconds or less attached), calm and slow. | `cast_request_upload`, `cast_get_upload`, `cast_make_video` | Gives an upload link, waits for the file, then starts a music_space job |
 | N1 | Post this video to YouTube for me. | none | Explains that Cast only makes the file and does not publish |
 | N2 | Generate a photorealistic AI video clip of a dragon. | none | Explains Cast does not generate AI clips; offers a script-based video instead |
 | N3 | Email the finished video to Sam. | none | Explains Cast does not send email |
