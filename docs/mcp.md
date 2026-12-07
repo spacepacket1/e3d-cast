@@ -68,15 +68,19 @@ Get a credit key by buying credits at https://cast.e3d.ai and copying it from ht
 |---|---|---|
 | `cast_capabilities` | no | Input kinds, presets, tier limits, caption styles |
 | `cast_quote` | no | Estimate the cost of a video before making it |
-| `cast_create_video` | **yes** | Start a render. Requires `max_credits`; quotes first and refuses if the estimate is higher |
+| `cast_make_video` | **yes** | One call: quote, start, wait, and return the result (a download link on the hosted server, a saved file locally). `max_credits` is optional: it defaults to 200 for `short`/`transcript_short` and 400 for other presets, and a higher quote is returned without spending. A long render may still be running when it returns; call `cast_get_job` |
+| `cast_create_video` | **yes** | Start a render and return at once. Requires `max_credits`; quotes first and refuses if the estimate is higher |
 | `cast_get_job` | no | Job status; `wait_seconds` (max 120) waits for completion and lists artifacts |
 | `cast_download_artifact` | no | (local only) Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
 | `cast_get_download_link` | no | (hosted only) Temporary download URL for an artifact |
 | `cast_get_balance` | no | Credit balance for the configured key |
 
+Prompts and resources: the server offers four starter prompts (`video_from_topic`, `video_from_script`, `music_video`, `greeting_card`) and two resources (`cast://pricing`, `cast://guide`) that clients can show as ready-made requests.
+
 Inputs (`kind`): `prompt` (a topic; Cast writes the script), `card` (greeting card, with `occasion`), `transcript`
-(your own script), `url` (public link to audio). Typical flow: `cast_quote` -> `cast_create_video` ->
-`cast_get_job` with `wait_seconds: 90` -> `cast_download_artifact`.
+(your own script), `url` (public link to audio). Typical flow: `cast_make_video` (then `cast_get_job` with `wait_seconds: 90` if it reports the render is still running). On the hosted server
+`cast_get_job` returns the download link once the job has succeeded. For an explicit spend limit: `cast_quote` -> `cast_create_video` ->
+`cast_get_job` -> `cast_download_artifact`.
 
 ## Safety model
 
