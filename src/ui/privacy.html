@@ -45,26 +45,70 @@
     <div class="agent-page">
       
       <h1>Privacy Policy</h1>
-      <p class="subhead">Last updated August 2026.</p>
+      <p class="subhead">Last updated December 7, 2026.</p>
 
-      <p class="small">This is a basic interim policy covering the essentials while Cast is early — not a substitute for full legal review. Questions: <a href="mailto:support@e3d.ai">support@e3d.ai</a>.</p>
+      <p>This policy explains what Cast collects when you use cast.e3d.ai, the Cast API, or the Cast connector in an AI app such as Claude; why we collect it; who else receives it; how long we keep it; and what you can do about it. Questions: <a href="mailto:support@e3d.ai">support@e3d.ai</a>.</p>
 
       <hr class="section-divider">
 
       <h2>What we collect</h2>
-      <p>Your email (collected by Stripe during checkout, used to send your credit key and purchase receipt), a wallet address if you connect one, and the audio/transcript you submit for rendering. We don't require an account or password — there's no separate login system to hold credentials for.</p>
+      <ul>
+        <li><strong>Payment and account details.</strong> Stripe collects your email and card details at checkout; we receive your email and receipt details (never your card number) so we can send your credit key and receipt. If you pay in E3D or connect a wallet, we see the wallet address, which is public on the blockchain. There is no password: your credit key is how you use Cast.</li>
+        <li><strong>What you submit.</strong> The topic, script or transcript you give us, audio you upload or link to, any "direction" text you write for a music video, and your style choices. We also keep what Cast makes from them: the video, captions, thumbnail and metadata.</li>
+        <li><strong>Connected AI apps.</strong> When you connect Cast to an AI app, we store your credit key encrypted (AES-256-GCM) and give the app a revocable token instead: an access token that lasts 1 hour and a refresh token that lasts 30 days. We keep a running total of what each connection has spent today so we can enforce its daily limit. Through the connector, Cast receives only the arguments of the tool calls the app makes. We do not receive your conversation, memory or files.</li>
+        <li><strong>Free first video.</strong> To limit abuse we store a hashed (not readable) form of your IP address and of a browser cookie id, and Cloudflare Turnstile checks that you are a person. Cloudflare receives the usual signals from your browser for that check.</li>
+        <li><strong>Server logs.</strong> Our web servers record standard access logs (IP address, time, the page or API path, and the response) for security and troubleshooting.</li>
+        <li><strong>Analytics.</strong> See below. It only runs if you accept the cookie banner.</li>
+      </ul>
 
-      <h2>Third parties involved in a render</h2>
-      <p>Payment processing: Stripe. Transcription and diarization: AssemblyAI. Narration and content classification: OpenAI. Stock footage search: Pexels. Storage/hosting: AWS. Each processes only what a given job needs to complete.</p>
+      <h2>How we use it</h2>
+      <p>To make your video, charge the credits you spend, send receipts and keys, stop abuse and fraud, answer support requests, and keep the service running. We do not sell your data, we do not use your content to train AI models, and Cast does not publish or email your videos for you.</p>
+
+      <h2>Who else receives it</h2>
+      <p>Each service below processes only what a given job needs to complete.</p>
+      <ul>
+        <li><strong>Stripe</strong>: payments.</li>
+        <li><strong>OpenAI</strong>: your script text, to produce narration (text-to-speech) and to classify content.</li>
+        <li><strong>Anthropic</strong>: your topic or script, to write or improve the script; your music direction text, to plan the video; and to choose footage search terms.</li>
+        <li><strong>AssemblyAI</strong>: audio you provide, for transcription and speaker labels.</li>
+        <li><strong>Pexels</strong>: short search phrases derived from your script, to find stock footage. Your script and audio are not sent.</li>
+        <li><strong>Amazon Web Services</strong>: hosting and storage. <strong>Cloudflare</strong>: network delivery, attack protection and the Turnstile check.</li>
+        <li><strong>Google Analytics</strong>: usage statistics, only with your consent.</li>
+        <li><strong>IPFS</strong>: only if you choose "Archive to IPFS". See below.</li>
+      </ul>
+      <p>We may also disclose information if the law requires it or to protect the service and its users from fraud or abuse.</p>
 
       <h2>Analytics</h2>
-      <p>We use Google Analytics to see how visitors use Cast (pages viewed, general usage patterns) so we can improve the product. This only runs if you accept the cookie banner shown on your first visit — if you decline, no analytics cookie is set and no usage data is sent to Google. You can change your choice at any time by clearing your browser's local storage for this site. See <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google's privacy policy</a> for how it handles this data.</p>
+      <p>We use Google Analytics to see how visitors use Cast (pages viewed, general usage patterns) so we can improve the product. This only runs if you accept the cookie banner shown on your first visit. If you decline, no analytics cookie is set and no usage data is sent to Google. You can change your choice at any time by clearing your browser's local storage for this site. See <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">how Google uses data from sites that use its services</a>.</p>
 
-      <h2>Retention</h2>
-      <p>Render inputs and outputs are retained per your tier's retention window (shown on the <a href="/pricing.html">pricing page</a>), then deleted. Purchase records are kept for accounting/support purposes.</p>
+      <h2>How long we keep it</h2>
+      <ul>
+        <li><strong>Inputs and outputs</strong> are kept for your tier's retention window, then deleted: 24 hours on the free tier, 7 days on Starter, 30 days on Pro and 90 days on Studio (see the <a href="/pricing.html">pricing page</a>). Files from the free first video are kept for 72 hours.</li>
+        <li><strong>Audio uploaded through a one-time upload link</strong> (the link an AI app gives you) is deleted 24 hours after you upload it. The link itself works once and expires after 30 minutes.</li>
+        <li><strong>Free first video records</strong> (the hashed IP and cookie id) are kept for 30 days.</li>
+        <li><strong>Server logs</strong> are kept for about 14 days.</li>
+        <li><strong>Connected apps</strong> stay connected until you revoke them or their refresh token expires.</li>
+        <li><strong>Purchase records</strong> are kept for accounting and support purposes.</li>
+      </ul>
 
-      <h2>What we don't do</h2>
-      <p>We don't sell your data, and we don't use your submitted audio or transcripts for anything beyond producing your render.</p>
+      <h2>IPFS archive (optional)</h2>
+      <p>If you explicitly choose "Archive to IPFS", your finished files are pinned to IPFS, a public peer-to-peer network. Anyone who has the address can fetch them, and we cannot guarantee they can be removed later. We never do this unless you choose it.</p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>See and revoke connected AI apps any time on your <a href="/account.html">account page</a>.</li>
+        <li>Decline analytics with the cookie banner.</li>
+        <li>Email <a href="mailto:support@e3d.ai">support@e3d.ai</a> to ask what we hold about you, or to have your inputs and outputs deleted before their retention window ends (files you archived to IPFS may not be removable).</li>
+      </ul>
+
+      <h2>Security</h2>
+      <p>Connections use HTTPS. Credit keys held for connected apps are encrypted, apps only get revocable tokens, and upload and download links are single-purpose, unguessable and short-lived. No system is perfectly secure, so keep your credit key private and revoke an app you no longer use.</p>
+
+      <h2>Children</h2>
+      <p>Cast is not intended for children under 13, and we do not knowingly collect their information.</p>
+
+      <h2>Changes</h2>
+      <p>If we change this policy we will update the date at the top. For material changes we will also post a notice on this site.</p>
 
       <h2>Contact</h2>
       <p><a href="mailto:support@e3d.ai">support@e3d.ai</a></p>
