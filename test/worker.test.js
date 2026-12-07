@@ -161,6 +161,14 @@ test('buildWorkerManifest forwards the backdrop option (auto is the default)', a
   assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', backdrop: 'stock' } }, { storageDir: '/tmp/x' })).options.backdrop, 'stock');
 });
 
+test('welcome-tier jobs render watermarked with the short retention window', async () => {
+  const base = { jobId: 'cast_job_welcome_wm', inputKind: 'transcript', outputPreset: 'transcript_short', options: { transcriptText: 'Host: Hi.' } };
+  const welcome = await buildWorkerManifest({ ...base, tier: 'welcome' }, { storageDir: '/tmp/x' });
+  assert.strictEqual(welcome.brandKit.watermarkMode, 'force_on');
+  assert.strictEqual(welcome.brandKit.watermarkText, 'cast.e3d.ai');
+  assert.strictEqual(welcome.retentionHours, 72);
+});
+
 test('a worker limited to music_space ignores other presets, and the default worker can exclude music_space', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cast-worker-filter-'));
   fs.mkdirSync(path.join(dir, 'jobs'), { recursive: true });

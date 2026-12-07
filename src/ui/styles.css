@@ -733,3 +733,24 @@ body:not(.landing) .site-footer { margin-top: 48px; }
 
 .grant-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
 .grant-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+
+/* ---- welcome hero: free first video ---- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.welcome-hero { margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--line, #2a3345); border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
+.welcome-hero[hidden], .welcome-hero [hidden] { display: none !important; }
+.welcome-hero h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.welcome-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.welcome-row input { flex: 1 1 240px; min-width: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line, #2a3345); background: var(--bg-soft, #11161f); color: inherit; font: inherit; }
+.welcome-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.welcome-examples .chip { cursor: pointer; border: 1px solid var(--line, #2a3345); color: inherit; }
+.welcome-progress { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; }
+.welcome-error { margin: 12px 0 0; color: #ff8a8a; }
+.welcome-captcha { margin-top: 10px; }
+.welcome-capped { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.welcome-result video { width: 100%; max-height: 420px; border-radius: 10px; background: #000; }
+.welcome-result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.welcome-key { margin-top: 12px; }
+.welcome-key code { word-break: break-all; padding: 2px 6px; border-radius: 6px; background: var(--bg-soft, #11161f); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); border-top-color: currentColor; animation: welcome-spin 0.9s linear infinite; display: inline-block; }
+@keyframes welcome-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
