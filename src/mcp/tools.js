@@ -360,11 +360,11 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
   }
 
   const requestProps = {
-    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "upload" (hosted server): a file the user uploaded through cast_request_upload. "audio_file": an audio file on this machine (local MCP server only).' },
+    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "upload" (hosted server): a file the user uploaded through an upload link. "audio_file": an audio file on this machine (local MCP server only).' },
     topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
-    upload_id: { type: 'string', description: 'For kind "upload" (hosted server): the upload_id from cast_request_upload, after the user has uploaded their file and cast_get_upload says ready.' },
+    upload_id: { type: 'string', description: 'For kind "upload" (hosted server): the upload_id of a file the user has uploaded through an upload link and that is ready.' },
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
     direction: { type: 'string', maxLength: 500, description: 'Only for preset music_space: tell the music video how to behave, in plain words, e.g. "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan (order and length of nebulae, wormholes and black holes, camera energy, warm or cool colours). It can only steer those things, nothing else, and without it you get the default journey.' },
     backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
@@ -412,7 +412,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_get_balance',
       title: 'Credit balance',
-      description: 'Show the credit balance for the configured Cast credit key. Free. Credits can be bought at https://cast.e3d.ai/account.html.',
+      description: 'Returns the credit balance for the connected Cast credit key. Free. Credits are sold at https://cast.e3d.ai/account.html.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler() {
@@ -424,7 +424,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_quote',
       title: 'Get a price quote',
-      description: 'Estimate the credit cost of a video before making it. Free, spends nothing, needs no credit key. Always quote before cast_create_video. For prompt and card jobs the render part is an estimate that depends on the generated script length.',
+      description: 'Estimates the credit cost of a video before it is made. Free, spends nothing, needs no credit key. For prompt and card jobs the render part is an estimate that depends on the generated script length.',
       inputSchema: {
         type: 'object',
         properties: requestProps,
@@ -443,7 +443,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_create_video',
       title: 'Start a video (explicit spend limit)',
-      description: 'Make a video. THIS SPENDS CREDITS from the configured credit key. It quotes first and refuses to start if the estimate is above max_credits. Returns a job id immediately; the render takes about one to two minutes (music videos longer), so then call cast_get_job with wait_seconds. If a job fails, cast_get_job gives the reason and its credits are refunded. Does not publish anywhere and does not email anyone.',
+      description: 'Starts a video render. Spends credits from the connected credit key, up to the required max_credits; a quote above max_credits is refused before any spend. Returns a job id immediately. Renders take about one to two minutes (music videos longer). A failed job is refunded. Does not publish or email anything.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -474,7 +474,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_make_video',
       title: 'Make a video',
-      description: 'Use this when the user wants a finished video from a topic, a script, or an audio file or link. It quotes, starts the render, waits, and returns the result in one call. THIS SPENDS CREDITS. max_credits is optional: it defaults to 200 for short videos (preset short or transcript_short) and 400 for other presets, and the job is refused before any spend if the quote is higher, in which case you get the price back and should ask the user before calling again with a higher max_credits. Long renders (youtube, music_space) usually take longer than the wait, so the result may say "running": call cast_get_job with the job_id to keep waiting. When finished you get a download link (hosted) or the saved file path (local). Does not publish or email anything.',
+      description: 'Makes a finished video from a topic, a script, or an audio file or link in one call: it quotes, starts the render, waits up to wait_seconds, and returns the result. Spends credits. max_credits is optional and defaults to 200 for short videos (preset short or transcript_short) and 400 for other presets; if the quote is higher, nothing is spent and the price is returned. Long renders (youtube, music_space) can still be running when the call returns, and the result then carries the job id. A finished video comes back as a download link (hosted) or a saved file path (local). Does not publish or email anything.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -545,7 +545,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_get_job',
       title: 'Check a video job',
-      description: 'Check a video job. With wait_seconds it waits until the job finishes so you can poll in one call. When it has succeeded, the artifact list (video, captions, thumbnail, metadata) is included. Free.',
+      description: 'Returns the status of a video job; with wait_seconds it waits up to that long for the job to finish. A finished job includes its artifact list (video, captions, thumbnail, metadata) and, on the hosted server, a download link for the video. Free.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -598,7 +598,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     ...(hosted ? [{
       name: 'cast_get_download_link',
       title: 'Get a download link',
-      description: 'Get a temporary download link (valid 15 minutes) for a finished job\'s file: video (default), captions, thumbnail, metadata, social_copy, source_transcript or manifest. Give the link to the user; it works in a browser without signing in. Free.',
+      description: 'Returns a temporary download link (valid 15 minutes) for a finished job\'s file: video (default), captions, thumbnail, metadata, social_copy, source_transcript or manifest. The link works in a browser without signing in. Free.',
       inputSchema: {
         type: 'object',
         properties: {
