@@ -219,13 +219,21 @@ async function deliverWebhook(job, eventName) {
   return job;
 }
 
-function readQueuedJobs(storageDir) {
+// A worker can be limited to (CAST_WORKER_ONLY_PRESETS) or kept away from (CAST_WORKER_EXCLUDE_PRESETS) some presets, so slow
+// music renders run on their own worker and never hold up ordinary jobs.
+function presetFilter(config) {
+  const only = config && config.onlyPresets;
+  const exclude = (config && config.excludePresets) || [];
+  return (job) => (!only || only.includes(job.outputPreset)) && !exclude.includes(job.outputPreset);
+}
+
+function readQueuedJobs(storageDir, accept = () => true) {
   const jobsDir = path.join(storageDir, 'jobs');
   if (!fs.existsSync(jobsDir)) return [];
   return fs.readdirSync(jobsDir)
     .filter((entry) => entry.endsWith('.json'))
     .map((entry) => readJson(path.join(jobsDir, entry)))
-    .filter((job) => job && job.status === 'queued')
+    .filter((job) => job && job.status === 'queued' && accept(job))
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
 }
 
@@ -417,11 +425,16 @@ async function processJob(job, config) {
 }
 
 async function processNextQueuedJob(config = readConfig()) {
-  const queued = readQueuedJobs(config.storageDir);
+  const queued = readQueuedJobs(config.storageDir, presetFilter(config));
   if (!queued.length) return null;
   const claimed = claimJob(config.storageDir, queued[0].jobId);
   if (!claimed) return null;
   return processJob(claimed, config);
+}
+
+function listEnv(name) {
+  const raw = String(process.env[name] || '').split(',').map((v) => v.trim()).filter(Boolean);
+  return raw.length ? raw : null;
 }
 
 function readConfig() {
@@ -434,6 +447,8 @@ function readConfig() {
     timeoutMs: Number(getEnv('CAST_WORKER_TIMEOUT_MS', '1200000')),
     runnerPath: getEnv('CAST_JOB_RUNNER', '/home/ubuntu/e3d-pod2vid/bin/pod2vid-job.py'),
     pipelineDir: getEnv('CAST_PIPELINE_DIR', '/home/ubuntu/e3d-pod2vid'),
+    onlyPresets: listEnv('CAST_WORKER_ONLY_PRESETS'),
+    excludePresets: listEnv('CAST_WORKER_EXCLUDE_PRESETS') || [],
   };
 }
 
@@ -467,4 +482,5 @@ module.exports = {
   buildWorkerManifest,
   processNextQueuedJob,
   readConfig,
+  readQueuedJobsForTest: (storageDir, config) => readQueuedJobs(storageDir, presetFilter(config)),
 };

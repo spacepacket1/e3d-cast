@@ -182,7 +182,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
     backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). stock (default): AI-picked stock video clips. nasa: slow zooms over NASA/ESA/CSA Hubble and Webb images. Not used by music_space.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
-    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 5 min, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },
+    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 60 s for now, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
     subtitle_style: { type: 'string', enum: SUBTITLE_STYLES, description: 'Caption style. Default bold_mobile.' },
   };

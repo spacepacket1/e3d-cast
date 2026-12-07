@@ -153,3 +153,24 @@ console.log(JSON.stringify({ event: 'job.completed', jobId: manifest.jobId, stat
     stored.spentCredits,
   );
 });
+
+test('buildWorkerManifest forwards the backdrop option (nasa or stock)', async () => {
+  const job = { jobId: 'cast_job_backdrop_test', inputKind: 'transcript', outputPreset: 'transcript_short', tier: 'starter', options: { transcriptText: 'Host: Hi.', backdrop: 'nasa' } };
+  assert.strictEqual((await buildWorkerManifest(job, { storageDir: '/tmp/x' })).options.backdrop, 'nasa');
+  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', backdrop: 'weird' } }, { storageDir: '/tmp/x' })).options.backdrop, 'stock');
+});
+
+test('a worker limited to music_space ignores other presets, and the default worker can exclude music_space', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cast-worker-filter-'));
+  fs.mkdirSync(path.join(dir, 'jobs'), { recursive: true });
+  const write = (id, preset, createdAt) => fs.writeFileSync(path.join(dir, 'jobs', `${id}.json`), JSON.stringify({ jobId: id, status: 'queued', outputPreset: preset, inputKind: 'transcript', createdAt, options: {} }));
+  write('cast_job_a1', 'transcript_short', '2026-01-01T00:00:00Z');
+  write('cast_job_b2', 'music_space', '2026-01-02T00:00:00Z');
+  const peek = (config) => {
+    const { readQueuedJobsForTest } = require('../src/worker/index.js');
+    return readQueuedJobsForTest(dir, config).map((j) => j.jobId);
+  };
+  assert.deepStrictEqual(peek({ onlyPresets: ['music_space'], excludePresets: [] }), ['cast_job_b2']);
+  assert.deepStrictEqual(peek({ onlyPresets: null, excludePresets: ['music_space'] }), ['cast_job_a1']);
+  assert.deepStrictEqual(peek({ onlyPresets: null, excludePresets: [] }), ['cast_job_a1', 'cast_job_b2']);
+});

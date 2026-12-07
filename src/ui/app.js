@@ -762,7 +762,7 @@
       ? `Upload failed: ${state.uploadError}`
       : state.upload
         ? `Registered ${state.upload.fileName} (${formatBytes(state.upload.sizeBytes)}) as ${state.upload.uploadId}`
-        : (state.audioStyle === 'music' ? 'No upload registered yet. Supports mp3, m4a, wav up to 5 minutes — the video is rendered from the music itself.' : 'No upload registered yet. Supports m4a, mp3, wav, and mp4 — submitting a paid job runs real diarization + transcription and returns a captions/transcript artifact.');
+        : (state.audioStyle === 'music' ? 'No upload registered yet. Supports mp3, m4a, wav up to 60 seconds — the video is rendered from the music itself.' : 'No upload registered yet. Supports m4a, mp3, wav, and mp4 — submitting a paid job runs real diarization + transcription and returns a captions/transcript artifact.');
     const musicStyle = state.audioStyle === 'music';
     els.inputModePanel.innerHTML = `
       <div class="section-block">
@@ -773,7 +773,7 @@
         </label>
         <label class="toggle-row">
           <input type="radio" name="audio-style" value="music" ${musicStyle ? 'checked' : ''}>
-          Music video — a flight through Hubble and Webb nebulae, wormholes and a black hole, synced to your track (up to 5 minutes, no transcription)
+          Music video — a flight through Hubble and Webb nebulae, wormholes and a black hole, synced to your track (up to 60 seconds for now, no transcription)
         </label>
       </div>
       <div class="toggle-row">
