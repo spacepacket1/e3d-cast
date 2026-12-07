@@ -4,8 +4,8 @@ Nothing below has been submitted. Each item needs an account of Chris's and is a
 
 | Target | Prepared | Needs from Chris | Status |
 |---|---|---|---|
-| Connect page `/connect` | Built (PR feat/connect-page), in sitemap and nav | Merge and deploy | Not live |
-| Official MCP registry | `server.json` validated with `mcp-publisher validate` (the registry accepted it) | `mcp-publisher login github` as the `spacepacket1` owner, then `mcp-publisher publish`; the registry may ask to verify the `io.github.spacepacket1` namespace | Not published |
+| Connect page `/connect` | Built, in sitemap and nav | Nothing | Live since Dec 7 2026 |
+| Official MCP registry | `server.json` validated and published | Nothing. To change it later, bump `version` in `server.json` and run `mcp-publisher publish` | **Published Dec 7 2026** as `io.github.spacepacket1/e3d-cast` 1.0.0, status active (checked at `registry.modelcontextprotocol.io/v0/servers?search=e3d-cast`) |
 | npm package for the stdio server | Not prepared | Package name and npm login; then add a `packages` entry to `server.json` | Not started |
 | Claude connectors directory | Tool titles and annotations, privacy page, example prompts (spec 1) | Directory submission from an Anthropic account, support email, a test key. Check the current requirements first | Not submitted |
 | ChatGPT apps / connectors | Same as above | OpenAI developer account, domain verification, test credentials. Check the current requirements first | Not submitted |
