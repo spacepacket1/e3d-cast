@@ -23,9 +23,11 @@ rotating refresh token (30 days). Reuse of a refresh token or authorization code
 connected apps at https://cast.e3d.ai/account.html ("Connected apps").
 
 Hosted limits (stricter than local): 500 credits per video, 1500 credits per day per connection, 60 requests per
-minute, wait up to 60 s per poll. The server cannot write files, so `cast_download_artifact` is replaced by
+minute, and each tool call returns within about 25 s (`cast_make_video` and `cast_get_job` stop waiting early and
+give the job id; poll again with `cast_get_job`). The server cannot write files, so `cast_download_artifact` is replaced by
 `cast_get_download_link` (a 15-minute link). Self-hosters configure the hosted server with `CAST_HOSTED_MCP=off`,
-`CAST_HOSTED_MCP_MAX_CREDITS`, `CAST_HOSTED_MCP_DAILY_CREDITS`, `CAST_OAUTH_DIR` (default `<storage>/oauth`),
+`CAST_HOSTED_MCP_MAX_CREDITS`, `CAST_HOSTED_MCP_DAILY_CREDITS`, `CAST_HOSTED_MCP_CALL_BUDGET_SEC` (default 25),
+`CAST_OAUTH_DIR` (default `<storage>/oauth`),
 `CAST_OAUTH_SECRET` (64 hex chars or any string; otherwise a 0600 `secret.key` is generated in the OAuth dir) and
 `CAST_PUBLIC_BASE_URL`.
 
@@ -111,6 +113,8 @@ Anything that spends money is bounded, and the server never publishes or emails 
 | `CAST_MCP_MAX_DOWNLOAD_MB` | 500 | Largest file it will download |
 | `CAST_MCP_MAX_CONCURRENT_SPENDS` | 2 | |
 | `CAST_MCP_TIMEOUT_SEC` | 60 | Per HTTP request |
+| `CAST_MCP_CALL_BUDGET_SEC` | 0 (none) | Most seconds one tool call may take; waiting for a render stops early to fit |
+| `CAST_MUSIC_MAX_SECONDS` | 60 | Longest track for a music video; keep in step with the API and worker |
 
 ## Notes
 

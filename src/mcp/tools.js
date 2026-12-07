@@ -22,6 +22,10 @@ const ARTIFACT_ID = /^[a-z][a-z0-9_]{0,40}$/;
 
 const ACCOUNT_URL = 'https://cast.e3d.ai/account.html';
 
+// Longest track a music video accepts. The API and the pod2vid worker enforce it too (same env name, keep in step);
+// checking it here as well gives the caller a clear answer before any spend.
+const MUSIC_MAX_SECONDS = Number(process.env.CAST_MUSIC_MAX_SECONDS) || 60;
+
 // cast_make_video spends without the caller naming a ceiling, so it has a default one: short renders are cheap,
 // everything else (music videos, YouTube-length) gets a little more room. Never above the server's hard cap.
 const SHORT_PRESETS = new Set(['short', 'transcript_short']);
@@ -88,6 +92,19 @@ function baseOptions(args, extra = {}) {
   return options;
 }
 
+// For an uploaded file the length is already known (the upload store probed it). A music video longer than the cap
+// would be charged and then fail in the worker, so refuse it here, and send the real length so the API's own check
+// (options.expectedOutputDurationSeconds) applies at quote and at submit.
+function uploadOptions(preset, upload) {
+  const seconds = Number(upload && upload.durationSeconds);
+  if (preset !== 'music_space' || !Number.isFinite(seconds) || seconds <= 0) return {};
+  if (seconds > MUSIC_MAX_SECONDS) {
+    throw fail(`Nothing spent. This track is ${Math.round(seconds)} seconds long, and music videos (music_space) accept tracks up to ${MUSIC_MAX_SECONDS} seconds for now. ` +
+      `Ask the user for a shorter clip (${MUSIC_MAX_SECONDS} seconds or less), then call cast_request_upload for a new link.`);
+  }
+  return { expectedOutputDurationSeconds: Math.ceil(seconds) };
+}
+
 function readAudioFile(filePath) {
   let stat;
   try { stat = fs.statSync(filePath); } catch (_error) { throw fail(`audio file not found: ${filePath}`); }
@@ -101,7 +118,7 @@ function readAudioFile(filePath) {
 function buildQuote(args, ctx = {}) {
   const { kind, preset, tier, value } = validateRequest(args, ctx);
   if (kind === 'upload') {
-    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options: baseOptions(args) } };
+    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options: baseOptions(args, uploadOptions(preset, ctx.upload)) } };
   }
   if (kind === 'audio_file') {
     const file = readAudioFile(value);
@@ -142,6 +159,7 @@ function buildSubmit(args, ctx = {}) {
   options.transcriptionEngine = 'assemblyai';
   if (kind === 'audio_file' || kind === 'upload') {
     if (!ctx.upload) throw fail('internal: the audio file was not uploaded');
+    Object.assign(options, uploadOptions(preset, ctx.upload));
     return { path: '/api/cast/jobs', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options } };
   }
   return { path: '/api/cast/jobs', body: { input: { kind: 'url', url: value }, preset, tier, options } };
@@ -166,6 +184,13 @@ function ok(text, data) {
   return result;
 }
 
+function failureText(data) {
+  let text = data.error ? ` Error: ${data.error}${data.error_code ? ` (${data.error_code})` : ''}.` : ' Cast gave no reason.';
+  if (data.credits_refunded) text += ` ${data.credits_refunded} credits were refunded.`;
+  else if (data.status === 'failed') text += ' Credits for a failed job are refunded automatically; check cast_get_balance.';
+  return text;
+}
+
 function summarizeArtifacts(artifacts) {
   return (artifacts || []).map((a) => ({
     artifact_id: a.artifactId,
@@ -182,7 +207,17 @@ function summarizeArtifacts(artifacts) {
 function createTools({ client, config, hooks = {}, hosted = null }) {
   const hardCap = config.maxCredits;
   const downloadDir = config.downloadDir;
-  const maxWait = config.maxWaitSeconds || 120;
+  // Clients give up on a tool call after a while (claude.ai's connector timed out on cast_make_video calls of about
+  // 30 s and more, after the credits were spent), so the hosted server keeps each call inside a time budget: waiting
+  // stops early and the caller gets the job id and a cast_get_job next step instead of a timeout.
+  const callBudgetMs = (Number(config.callBudgetSeconds) || 0) * 1000;
+  const maxWait = Math.min(config.maxWaitSeconds || 120, callBudgetMs ? Math.max(1, Math.floor(callBudgetMs / 1000) - 5) : Infinity);
+  const nextWait = Math.min(90, maxWait);
+  const SAFETY_MS = 3000;
+  function remainingWaitMs(startedAt, requestedMs) {
+    if (!callBudgetMs) return requestedMs;
+    return Math.max(0, Math.min(requestedMs, callBudgetMs - (Date.now() - startedAt) - SAFETY_MS));
+  }
 
   async function uploadAudioFile(filePath) {
     const file = readAudioFile(filePath);
@@ -226,15 +261,20 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       auth: true,
       headers: { 'idempotency-key': key },
     });
-    if (hooks.afterSpend) hooks.afterSpend(Number(job.spentCredits) || 0);
+    // Prompt and card jobs are charged twice: the script (generationCreditsSpent) and the render (spentCredits).
+    const renderCredits = Number(job.spentCredits) || 0;
+    const generationCredits = Number(job.generationCreditsSpent) || 0;
+    const spentCredits = renderCredits + generationCredits;
+    if (hooks.afterSpend) hooks.afterSpend(spentCredits);
     const data = {
       job_id: job.jobId,
       status: job.status,
-      spent_credits: job.spentCredits,
+      spent_credits: spentCredits,
       balance_credits: job.balance && job.balance.credits,
       estimated_seconds: job.estimatedDurationSeconds,
       idempotency_key: key,
     };
+    if (generationCredits) Object.assign(data, { script_credits: generationCredits, render_credits: renderCredits });
     if (typeof job.generatedText === 'string') data.script_preview = job.generatedText.slice(0, 1200);
     return { refused: false, job, data, estimate };
   }
@@ -261,7 +301,11 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
   async function jobData(jobId, job) {
     const data = { job_id: jobId, status: job.status };
     if (job.progress !== undefined) data.progress = job.progress;
-    if (job.error) data.error = typeof job.error === 'string' ? job.error : JSON.stringify(job.error).slice(0, 500);
+    // The API reports a failure as errorCode + errorMessage (the worker's reason, e.g. a track over the music cap).
+    const message = job.errorMessage || (typeof job.error === 'string' ? job.error : job.error ? JSON.stringify(job.error) : '');
+    if (message) data.error = String(message).slice(0, 500);
+    if (job.errorCode) data.error_code = String(job.errorCode).slice(0, 80);
+    if (job.creditsRefunded) data.credits_refunded = Number(job.refundedCredits) || Number(job.spentCredits) || 0;
     if (job.status === 'succeeded') {
       const artifacts = await listArtifacts(jobId);
       data.artifacts = summarizeArtifacts(artifacts);
@@ -316,7 +360,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
   }
 
   const requestProps = {
-    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "audio_file": an audio file on this machine (local MCP server only).' },
+    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "upload" (hosted server): a file the user uploaded through cast_request_upload. "audio_file": an audio file on this machine (local MCP server only).' },
     topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
@@ -325,7 +369,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     direction: { type: 'string', maxLength: 500, description: 'Only for preset music_space: tell the music video how to behave, in plain words, e.g. "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan (order and length of nebulae, wormholes and black holes, camera energy, warm or cool colours). It can only steer those things, nothing else, and without it you get the default journey.' },
     backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
-    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 60 s for now, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },
+    preset: { type: 'string', enum: PRESETS, description: `Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url, upload or audio_file; the track must be ${MUSIC_MAX_SECONDS} seconds or shorter for now, and an uploaded track that is longer is refused before any spend; no transcription). Default transcript_short (prompt/card/transcript) or short (url, upload).` },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
     subtitle_style: { type: 'string', enum: SUBTITLE_STYLES, description: 'Caption style. Default bold_mobile.' },
   };
@@ -399,7 +443,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     {
       name: 'cast_create_video',
       title: 'Start a video (explicit spend limit)',
-      description: 'Make a video. THIS SPENDS CREDITS from the configured credit key. It quotes first and refuses to start if the estimate is above max_credits. Returns a job id immediately; the render takes about one to two minutes, so then call cast_get_job with wait_seconds. Does not publish anywhere and does not email anyone.',
+      description: 'Make a video. THIS SPENDS CREDITS from the configured credit key. It quotes first and refuses to start if the estimate is above max_credits. Returns a job id immediately; the render takes about one to two minutes (music videos longer), so then call cast_get_job with wait_seconds. If a job fails, cast_get_job gives the reason and its credits are refunded. Does not publish anywhere and does not email anyone.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -422,8 +466,8 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
           throw fail(`Nothing spent. The estimate is ${started.estimate} credits, which is above your max_credits of ${args.max_credits}. Raise max_credits or shorten the input.`);
         }
         const { job, data } = started;
-        const text = `Started ${job.jobId} (${job.status}). Spent ${job.spentCredits} credits, ${data.balance_credits} left. ` +
-          `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds ${Math.min(90, maxWait)} to wait for the render.`;
+        const text = `Started ${job.jobId} (${job.status}). Spent ${data.spent_credits} credits, ${data.balance_credits} left. ` +
+          `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds ${nextWait} to wait for the render.`;
         return ok(text, data);
       },
     },
@@ -436,7 +480,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         properties: {
           ...requestProps,
           max_credits: { type: 'integer', minimum: 1, maximum: hardCap, description: `Optional. Most credits to spend (at most ${hardCap}). Default 200 for short and transcript_short, 400 for other presets.` },
-          wait_seconds: { type: 'integer', minimum: 0, maximum: maxWait, description: `How long to wait for the render before returning (max ${maxWait}s). Default ${Math.min(90, maxWait)}.` },
+          wait_seconds: { type: 'integer', minimum: 0, maximum: maxWait, description: `How long to wait for the render before returning (max ${maxWait}s). Default ${nextWait}.` },
           title: { type: 'string', description: 'Optional video title.' },
           description: { type: 'string', description: 'Optional description.' },
           end_card: { type: 'boolean', description: 'Append the "Made with Cast" end card. Default true.' },
@@ -449,6 +493,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       spends: true,
       async handler(args, ctx) {
+        const calledAt = Date.now();
         const max = args.max_credits === undefined ? defaultMaxCredits(args, hardCap) : args.max_credits;
         const started = await startVideo(args, max);
         if (started.refused) {
@@ -460,8 +505,11 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
           return ok(text, data);
         }
         const { job, data: startData } = started;
-        const waitMs = Math.min(Math.max(args.wait_seconds === undefined ? 90 : Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
-        const spent = `Spent ${startData.spent_credits} credits${startData.balance_credits !== undefined ? `, ${startData.balance_credits} left` : ''}.`;
+        const requestedMs = Math.min(Math.max(args.wait_seconds === undefined ? nextWait : Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
+        // quoting and (for prompt jobs) writing the script already used part of the call's time budget
+        const waitMs = remainingWaitMs(calledAt, requestedMs);
+        const split = startData.script_credits ? ` (${startData.script_credits} for the script, ${startData.render_credits} for the render)` : '';
+        const spent = `Spent ${startData.spent_credits} credits${split}${startData.balance_credits !== undefined ? `, ${startData.balance_credits} left` : ''}.`;
         let finalJob;
         let data;
         try {
@@ -487,9 +535,9 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
             }
           }
         } else if (TERMINAL.has(finalJob.status)) {
-          text = `${job.jobId} ${finalJob.status}.${data.error ? ` Error: ${data.error}.` : ''} ${spent}`;
+          text = `${job.jobId} ${finalJob.status}. ${spent}${failureText(data)}`;
         } else {
-          text = `Started ${job.jobId}; still rendering (${finalJob.status}). ${spent} Call cast_get_job with job_id "${job.jobId}" and wait_seconds ${Math.min(90, maxWait)} to keep waiting; it returns the download link when finished.`;
+          text = `Started ${job.jobId}; still rendering (${finalJob.status}). ${spent} Call cast_get_job with job_id "${job.jobId}" and wait_seconds ${nextWait} to keep waiting; it returns the download link when finished.`;
         }
         return ok(text, data);
       },
@@ -509,8 +557,9 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler(args, ctx) {
+        const calledAt = Date.now();
         if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
-        const waitMs = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
+        const waitMs = remainingWaitMs(calledAt, Math.min(Math.max(Number(args.wait_seconds) || 0, 0), maxWait) * 1000);
         const job = await waitForJob(args.job_id, waitMs, ctx);
         const data = await jobData(args.job_id, job);
         let text = `${args.job_id}: ${job.status}.`;
@@ -518,8 +567,8 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
           text += data.download_url
             ? ` Download link for the video (valid ${Math.round(data.download_expires_in_seconds / 60)} minutes): ${data.download_url}`
             : ' Call cast_download_artifact to save the video (artifact_id "video") to disk.';
-        } else if (!TERMINAL.has(job.status)) text += ' Still working. Call again with wait_seconds.';
-        else if (data.error) text += ` Error: ${data.error}`;
+        } else if (!TERMINAL.has(job.status)) text += ` Still working. Call again with wait_seconds ${nextWait}.`;
+        else text += failureText(data);
         return ok(text, data);
       },
     },
@@ -545,7 +594,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         return ok(`Saved ${artifactId} to ${data.path} (${data.bytes} bytes, SHA-256 verified).`, data);
       },
     },
-    ...(hosted && hosted.uploads ? createUploadTools({ hosted, ok, fail }) : []),
+    ...(hosted && hosted.uploads ? createUploadTools({ hosted, ok, fail, musicMaxSeconds: MUSIC_MAX_SECONDS }) : []),
     ...(hosted ? [{
       name: 'cast_get_download_link',
       title: 'Get a download link',

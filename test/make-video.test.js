@@ -31,13 +31,17 @@ async function startStub(opts = {}) {
       if (req.url.endsWith('/quote')) return send(200, { estimatedCredits: state.estimate });
       if (state.statusDown && /^\/api\/cast\/jobs\/cast_job_[0-9a-f]+$/.test(req.url)) return send(503, { error: 'status service down' });
       if (req.url === '/api/cast/prompt-to-podcast' || req.url === '/api/cast/jobs') {
-        return send(200, { jobId: 'cast_job_abc12345', status: 'queued', spentCredits: state.estimate, balance: { credits: 1000 }, estimatedDurationSeconds: 60 });
+        const reply = () => send(200, {
+          jobId: 'cast_job_abc12345', status: 'queued', spentCredits: state.estimate, balance: { credits: 1000 }, estimatedDurationSeconds: 60,
+          ...(state.generation && req.url === '/api/cast/prompt-to-podcast' ? { generationCreditsSpent: state.generation } : {}),
+        });
+        return state.submitDelayMs ? setTimeout(reply, state.submitDelayMs) : reply();
       }
       const job = req.url.match(/^\/api\/cast\/jobs\/(cast_job_[0-9a-f]+)(\/artifacts(?:\/(\w+))?)?$/);
       if (job) {
         if (!job[2]) {
           const status = state.statuses.length > 1 ? state.statuses.shift() : state.statuses[0];
-          return send(200, { jobId: job[1], status, ...(status === 'failed' ? { error: 'render failed' } : {}) });
+          return send(200, { jobId: job[1], status, ...(status === 'failed' ? (state.failure || { error: 'render failed' }) : {}) });
         }
         if (!job[3]) return send(200, { artifacts: [{ artifactId: 'video', type: 'mp4', contentType: 'video/mp4', bytes: VIDEO.length, sha256: SHA }] });
         return send(200, VIDEO, { 'content-type': 'video/mp4' });
@@ -258,5 +262,76 @@ test('make_video: if the status check fails after the spend, the job id is still
   assert.strictEqual(r.structuredContent.spent_credits, 120);
   assert.match(textOf(r), /cast_get_job/);
   assert.ok(!textOf(r).includes(KEY));
+  await stub.close();
+});
+
+test('make_video: a prompt job reports script and render credits together', async () => {
+  const stub = await startStub({ estimate: 110, generation: 15 });
+  const h = harness(stub);
+  const r = await h.call('cast_make_video', { kind: 'prompt', topic: 'black holes' });
+  assert.strictEqual(r.structuredContent.spent_credits, 125);
+  assert.strictEqual(r.structuredContent.script_credits, 15);
+  assert.strictEqual(r.structuredContent.render_credits, 110);
+  assert.match(textOf(r), /Spent 125 credits \(15 for the script, 110 for the render\)/);
+  await stub.close();
+});
+
+test('cast_get_job: a failed job gives the API error code, message and refund', async () => {
+  const failure = { errorCode: 'ERR_WORKER_FAILED', errorMessage: 'music_space supports tracks up to 60s (got 106s)', creditsRefunded: true, refundedCredits: 350, spentCredits: 350 };
+  const stub = await startStub({ statuses: ['failed'], failure });
+  const h = harness(stub);
+  const g = await h.call('cast_get_job', { job_id: 'cast_job_abc12345' });
+  assert.strictEqual(g.structuredContent.error, failure.errorMessage);
+  assert.strictEqual(g.structuredContent.error_code, 'ERR_WORKER_FAILED');
+  assert.strictEqual(g.structuredContent.credits_refunded, 350);
+  assert.match(textOf(g), /up to 60s \(got 106s\) \(ERR_WORKER_FAILED\)\. 350 credits were refunded/);
+  await stub.close();
+});
+
+test('make_video: with a call budget, a slow start returns the job id in time instead of timing out', async () => {
+  const stub = await startStub({ statuses: ['running'], submitDelayMs: 1500 });
+  const h = harness(stub, { env: { CAST_MCP_CALL_BUDGET_SEC: '4' } });
+  const t0 = Date.now();
+  const r = await h.call('cast_make_video', { kind: 'prompt', topic: 'x' });
+  assert.ok(Date.now() - t0 < 4000, `returned after ${Date.now() - t0} ms`);
+  assert.strictEqual(r.structuredContent.status, 'running');
+  assert.strictEqual(r.structuredContent.job_id, 'cast_job_abc12345');
+  assert.match(textOf(r), /cast_get_job/);
+  const { tools } = (await h.rpc('tools/list')).result;
+  assert.strictEqual(tools.find((t) => t.name === 'cast_get_job').inputSchema.properties.wait_seconds.maximum, 1, 'advertised wait fits the budget');
+  await stub.close();
+});
+
+function hostedWithUpload(durationSeconds) {
+  const upload = { uploadId: 'cast_upload_3a9c30d34cb87106', sizeBytes: 1305268, durationSeconds, contentType: 'audio/mp4' };
+  return {
+    makeDownloadLink: (jobId, artifactId) => ({ url: `https://cast.example/mcp/dl/${jobId}-${artifactId}`, expiresInSeconds: 900 }),
+    uploads: { resolve: () => upload, status: () => ({ uploadId: upload.uploadId, state: 'ready', fileName: 'audio', bytes: upload.sizeBytes, contentType: upload.contentType, durationSeconds }), maxBytes: 80 * 1048576, request: () => { throw new Error('unused'); } },
+  };
+}
+
+test('music video: an uploaded track over the cap is refused at quote and create, before any API call or spend', async () => {
+  const stub = await startStub({ estimate: 350 });
+  const h = harness(stub, { hosted: hostedWithUpload(105.7) });
+  const q = await h.call('cast_quote', { kind: 'upload', upload_id: 'cast_upload_3a9c30d34cb87106', preset: 'music_space' });
+  assert.ok(q.isError);
+  assert.match(textOf(q), /Nothing spent\. This track is 106 seconds long.*up to 60 seconds/);
+  const c = await h.call('cast_create_video', { kind: 'upload', upload_id: 'cast_upload_3a9c30d34cb87106', preset: 'music_space', max_credits: 400 });
+  assert.ok(c.isError);
+  assert.strictEqual(stub.calls.length, 0, 'nothing reached the API');
+  const u = await h.call('cast_get_upload', { upload_id: 'cast_upload_3a9c30d34cb87106' });
+  assert.strictEqual(u.structuredContent.too_long_for_music_video, true);
+  assert.match(textOf(u), /longer than the 60 seconds/);
+  await stub.close();
+});
+
+test('music video: an uploaded track within the cap sends its length so the API checks it at quote and submit', async () => {
+  const stub = await startStub({ estimate: 350 });
+  const h = harness(stub, { hosted: hostedWithUpload(44.2) });
+  const c = await h.call('cast_create_video', { kind: 'upload', upload_id: 'cast_upload_3a9c30d34cb87106', preset: 'music_space', max_credits: 400 });
+  assert.ok(!c.isError, textOf(c));
+  const quote = stub.calls.find((x) => x.url.endsWith('/quote'));
+  assert.strictEqual(quote.body.options.expectedOutputDurationSeconds, 45);
+  assert.strictEqual(submits(stub)[0].body.options.expectedOutputDurationSeconds, 45);
   await stub.close();
 });
