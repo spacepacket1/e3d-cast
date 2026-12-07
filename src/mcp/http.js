@@ -109,6 +109,40 @@ function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now 
     return sendJson(res, 200, out[0]);
   }
 
+  // Static description of the server for directories that cannot sign in to scan it. It is built from the real
+  // tool list, so it cannot drift, and it is the same public metadata an authenticated client sees. Calling a tool
+  // still needs OAuth.
+  async function serverCard(req, res) {
+    const out = [];
+    const server = makeServer({ key: '', principal: 'server-card' }, (m) => out.push(m));
+    let n = 0;
+    const ask = async (method, params) => {
+      out.length = 0;
+      await server.handle({ jsonrpc: '2.0', id: ++n, method, params });
+      return (out[0] && out[0].result) || {};
+    };
+    try {
+      const init = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'server-card', version: '1' } });
+      const tools = (await ask('tools/list')).tools || [];
+      const prompts = (await ask('prompts/list')).prompts || [];
+      const resources = (await ask('resources/list')).resources || [];
+      sendJson(res, 200, {
+        serverInfo: { name: (init.serverInfo && init.serverInfo.name) || 'e3d-cast', title: 'Cast by E3D', version: (init.serverInfo && init.serverInfo.version) || '1.0.0' },
+        description: 'Make captioned videos from a topic, script or song. Quote first, pay per video.',
+        documentationUrl: `${issuer}/connect`,
+        endpoint: `${issuer}/mcp`,
+        transport: 'streamable-http',
+        authentication: { required: true, schemes: ['oauth2'], protectedResourceMetadata: metadataUrl },
+        instructions: init.instructions,
+        tools,
+        prompts,
+        resources,
+      }, { 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
+    } catch (_error) {
+      sendJson(res, 500, { error: 'server_card_unavailable' });
+    }
+  }
+
   async function download(req, res, token) {
     const headers = { 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' };
     const fail = (status, text) => { res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers }); res.end(text); };
@@ -160,6 +194,10 @@ function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now 
       if (req.method === 'POST') { await post(req, res); return true; }
       res.writeHead(405, { allow: 'POST, OPTIONS', 'content-type': 'application/json', 'access-control-allow-origin': '*' });
       res.end(JSON.stringify({ error: 'method_not_allowed', error_description: 'POST JSON-RPC messages to this endpoint' }));
+      return true;
+    }
+    if (p === '/.well-known/mcp/server-card.json' && (req.method === 'GET' || req.method === 'HEAD')) {
+      await serverCard(req, res);
       return true;
     }
     const dl = /^\/mcp\/dl\/([A-Za-z0-9_-]{20,2000})$/.exec(p);

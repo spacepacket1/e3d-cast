@@ -126,6 +126,24 @@ test('discovery metadata advertises PKCE S256, public clients, and the /mcp reso
   await cast.close();
 });
 
+test('server card lists the tools without a sign-in, and only describes them', async () => {
+  const cast = await startCast();
+  const res = await fetch(`${cast.url}/.well-known/mcp/server-card.json`);
+  assert.strictEqual(res.status, 200);
+  const card = await res.json();
+  assert.strictEqual(card.serverInfo.name, 'e3d-cast');
+  assert.deepStrictEqual(card.authentication.schemes, ['oauth2']);
+  assert.strictEqual(card.authentication.required, true);
+  const names = card.tools.map((t) => t.name);
+  for (const n of ['cast_capabilities', 'cast_get_balance', 'cast_quote', 'cast_make_video', 'cast_create_video', 'cast_get_job', 'cast_get_download_link']) assert.ok(names.includes(n), n);
+  assert.ok(card.tools.every((t) => t.description && t.inputSchema), 'every tool has a description and schema');
+  assert.ok(card.prompts.length >= 4 && card.resources.length >= 2);
+  // reading the card does not let anyone call a tool without signing in
+  const call = await fetch(`${cast.url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  assert.strictEqual(call.status, 401);
+  await cast.close();
+});
+
 test('redirect URI validation and PKCE helpers', () => {
   for (const ok of ['https://claude.ai/api/mcp/auth_callback', 'http://localhost:33418/callback', 'http://127.0.0.1:8080/cb', 'cursor://anysphere.cursor-retrieval/oauth/callback']) {
     assert.strictEqual(validateRedirectUri(ok), true, ok);
