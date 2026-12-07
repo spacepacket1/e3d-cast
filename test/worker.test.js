@@ -194,3 +194,30 @@ test('buildWorkerManifest passes a cleaned, length-limited direction for music v
   assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', direction: { a: 1 } } }, { storageDir: '/tmp/x' })).options.direction, undefined);
   assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x' } }, { storageDir: '/tmp/x' })).options.direction, undefined);
 });
+
+test('a failing runner\'s reported error code and message reach the job; a silent crash still says it exited', async () => {
+  async function runWith(script) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cast-worker-fail-'));
+    const storageDir = path.join(dir, 'storage');
+    fs.mkdirSync(path.join(storageDir, 'jobs'), { recursive: true });
+    const runnerPath = path.join(dir, 'fake-runner.js');
+    fs.writeFileSync(runnerPath, `#!/usr/bin/env node\n${script}\n`);
+    fs.chmodSync(runnerPath, 0o755);
+    const jobPath = path.join(storageDir, 'jobs', 'cast_job_fail.json');
+    fs.writeFileSync(jobPath, JSON.stringify({ jobId: 'cast_job_fail', status: 'queued', createdAt: '2026-12-07T00:00:00.000Z', inputKind: 'transcript', outputPreset: 'transcript_short', tier: 'starter', options: { transcriptText: 'Host: Hi.' }, spentCredits: 100, webhookStatus: 'none', webhookAttempts: [] }));
+    await processNextQueuedJob({ storageDir, uploadDir: path.join(storageDir, 'uploads'), manifestDir: path.join(storageDir, 'm'), pollMs: 5, timeoutMs: 10_000, runnerPath, pipelineDir: dir });
+    return JSON.parse(fs.readFileSync(jobPath, 'utf8'));
+  }
+
+  const reported = await runWith(`console.log(JSON.stringify({ event: 'job.completed', status: 'failed', errorCode: 'ERR_MANIFEST_VALIDATION', errorMessage: 'music_space supports tracks up to 60 seconds; this track is 106 seconds.' }));\nprocess.exit(1);`);
+  assert.strictEqual(reported.status, 'failed');
+  assert.strictEqual(reported.errorCode, 'ERR_MANIFEST_VALIDATION');
+  assert.strictEqual(reported.errorMessage, 'music_space supports tracks up to 60 seconds; this track is 106 seconds.');
+
+  const silent = await runWith('process.exit(3);');
+  assert.strictEqual(silent.errorCode, 'ERR_WORKER_EXIT');
+  assert.strictEqual(silent.errorMessage, 'Worker exited with code 3');
+
+  const bogus = await runWith(`console.log(JSON.stringify({ event: 'job.completed', status: 'failed', errorCode: 'not a code', errorMessage: 'x' }));\nprocess.exit(1);`);
+  assert.strictEqual(bogus.errorCode, 'ERR_WORKER_EXIT', 'malformed codes are ignored');
+});

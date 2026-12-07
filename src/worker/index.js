@@ -315,6 +315,10 @@ function updateJobRecord(storageDir, job) {
   writeJsonAtomic(jobRecordPath(storageDir, job.jobId), job);
 }
 
+// The runner reports why it failed in a job.completed event (errorCode plus a message that is safe to show the
+// customer). Kept here per job, outside the job record, and used when the runner exits non-zero.
+const runnerFailures = new WeakMap();
+
 function parseProgressLine(job, rawLine) {
   const line = String(rawLine || '').trim();
   if (!line) return;
@@ -326,6 +330,10 @@ function parseProgressLine(job, rawLine) {
     }
     if (payload.event === 'job.completed') {
       appendLog(job, `Worker result: ${payload.status}`);
+      if (payload.status === 'failed' && job && /^ERR_[A-Z0-9_]{1,60}$/.test(String(payload.errorCode || ''))) {
+        const message = typeof payload.errorMessage === 'string' ? payload.errorMessage.trim().slice(0, 300) : '';
+        runnerFailures.set(job, { code: payload.errorCode, message: message || 'The video render failed.' });
+      }
       return;
     }
     if (payload.event === 'job.progress') {
@@ -404,7 +412,9 @@ async function processJob(job, config) {
   try {
     const exitCode = await runRunner(manifestPath, config, job);
     if (exitCode !== 0) {
-      finalizeJobFailure(job, 'ERR_WORKER_EXIT', `Worker exited with code ${exitCode}`);
+      const reported = runnerFailures.get(job);
+      if (reported) finalizeJobFailure(job, reported.code, reported.message);
+      else finalizeJobFailure(job, 'ERR_WORKER_EXIT', `Worker exited with code ${exitCode}`);
     } else {
       finalizeJobSuccess(job, config);
     }
