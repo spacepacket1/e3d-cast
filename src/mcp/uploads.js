@@ -37,7 +37,7 @@ function createUploadTools({ hosted, ok, fail, musicMaxSeconds = 60 }) {
   return [
     {
       name: 'cast_request_upload',
-      description: `Get a one-time link where the user can upload their own audio file (mp3, m4a, wav, aac, ogg, flac or mp4, up to ${maxMb} MB) for a Cast video, because you cannot read files from the user's computer or chat attachments. Show the link to the user and ask them to open it, drop the file, and tell you when it says done. Then call cast_get_upload, and use the upload_id with kind "upload" in cast_quote and cast_create_video. For a music video (preset music_space) the track must be ${musicMaxSeconds} seconds or shorter for now, so tell the user that before they upload. The link works once, for 30 minutes. Spends nothing. If the user has a public https link to the audio instead, use kind "url" and skip this.`,
+      description: `Creates a one-time upload page where the user can send their own audio file (mp3, m4a, wav, aac, ogg, flac or mp4, up to ${maxMb} MB) for a Cast video, since the server cannot read chat attachments or the user's computer. Returns the page link and an upload_id. The link works once, for 30 minutes. For a music video (preset music_space) the track must be ${musicMaxSeconds} seconds or shorter for now. Spends nothing. A public https link to the audio works as kind "url" without this tool.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -59,10 +59,10 @@ function createUploadTools({ hosted, ok, fail, musicMaxSeconds = 60 }) {
     },
     {
       name: 'cast_get_upload',
-      description: 'Check whether the user has uploaded their file through a link from cast_request_upload. Returns pending (not yet), ready (use it), rejected (the last file was not usable, with the reason; the link still works until it expires), expired, or gone. Free.',
+      description: 'Reports whether the file for an upload_id has arrived: pending (not yet), ready, rejected (the last file was not usable, with the reason; the link still works until it expires), expired, or gone. Free.',
       inputSchema: {
         type: 'object',
-        properties: { upload_id: { type: 'string', description: 'The upload_id from cast_request_upload, like cast_upload_0123abcd...' } },
+        properties: { upload_id: { type: 'string', description: 'The upload_id returned with the upload link, like cast_upload_0123abcd...' } },
         required: ['upload_id'],
         additionalProperties: false,
       },

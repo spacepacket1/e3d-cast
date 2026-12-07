@@ -37,10 +37,9 @@ function loadConfig(env = process.env) {
 }
 
 const INSTRUCTIONS = [
-  'Cast turns a topic, a transcript or an audio URL into a finished captioned video.',
-  'Workflow: for a normal request call cast_make_video (it quotes, spends credits, waits and returns the result; max_credits is optional); if it says the render is still running, call cast_get_job with wait_seconds. Use cast_quote (free) first when the user wants the price before deciding, and cast_create_video when you need an explicit spend limit. cast_download_artifact (or, on the hosted server, cast_get_download_link) to get the video.',
-  'Never create a video unless the user asked for one. Tell the user what it cost, and quote first (cast_quote, free) when they ask for the price or the job looks large.',
-  'Cast does not publish or email anything; it only produces files.',
+  'Cast turns a topic, a transcript or an audio file or URL into a finished captioned video.',
+  'Videos are paid for with prepaid credits and quotes are free. Spending is bounded by a per-video credit limit.',
+  'Cast produces files only: it does not publish or email anything. Finished videos are returned as download links (hosted) or saved files (local).',
 ].join(' ');
 
 // Local stdio mode reads everything from the environment. Hosted mode (src/mcp/http.js) passes the caller's key
