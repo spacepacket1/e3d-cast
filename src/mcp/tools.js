@@ -8,7 +8,7 @@ const { pipeline } = require('stream/promises');
 const { CastApiError, redact } = require('./client');
 
 const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'developer_demo', 'news_brief', 'minimal_subtitles'];
-const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video'];
+const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video', 'music_space'];
 const TIERS = ['free', 'starter', 'pro', 'studio'];
 const KINDS = ['prompt', 'card', 'transcript', 'url'];
 const OCCASIONS = ['birthday', 'congratulations', 'custom'];
@@ -37,6 +37,7 @@ function validateRequest(args) {
   if (!KINDS.includes(kind)) throw fail(`kind must be one of: ${KINDS.join(', ')}`);
   const preset = args.preset || defaultPreset(kind);
   if (!PRESETS.includes(preset)) throw fail(`preset must be one of: ${PRESETS.join(', ')}`);
+  if (preset === 'music_space' && kind !== 'url') throw fail('music_space needs kind "url" (a link to an mp3/audio file)');
   const tier = args.tier || 'starter';
   if (!TIERS.includes(tier)) throw fail(`tier must be one of: ${TIERS.join(', ')}`);
   if (args.subtitle_style !== undefined && !SUBTITLE_STYLES.includes(args.subtitle_style)) {
@@ -142,7 +143,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
-    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9. Default transcript_short (prompt/card/transcript) or short (url).' },
+    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music-synced space journey (kind url only, tracks up to 5 min). Default transcript_short (prompt/card/transcript) or short (url).' },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
     subtitle_style: { type: 'string', enum: SUBTITLE_STYLES, description: 'Caption style. Default bold_mobile.' },
   };

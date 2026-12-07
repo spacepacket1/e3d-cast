@@ -348,7 +348,7 @@ async function runRunner(manifestPath, config, job) {
       finished = true;
       child.kill('SIGKILL');
       reject(new Error('ERR_WORKER_TIMEOUT'));
-    }, config.timeoutMs);
+    }, job && job.outputPreset === 'music_space' ? Math.max(config.timeoutMs, 3_600_000) : config.timeoutMs);
 
     child.stdout.on('data', (chunk) => {
       for (const line of String(chunk).split(/\r?\n/)) {

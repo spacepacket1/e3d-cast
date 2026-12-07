@@ -116,3 +116,7 @@ Anything that spends money is bounded, and the server never publishes or emails 
 ## Tests
 
 `npm test` runs (including `test/oauth-mcp.test.js` for the hosted flow) against stub APIs (no network, no credits), including a real stdio child process.
+
+## music_space preset
+
+`preset: "music_space"` with `kind: "url"` (link to an mp3/audio file, up to 5 min) renders a 16:9 space journey synced to the track. Priced flat (350 credits starter / 300 pro). Rendering takes roughly 4x the track length.
