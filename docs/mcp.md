@@ -74,6 +74,8 @@ Get a credit key by buying credits at https://cast.e3d.ai and copying it from ht
 | `cast_download_artifact` | no | (local only) Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
 | `cast_get_download_link` | no | (hosted only) Temporary download URL for an artifact |
 | `cast_get_balance` | no | Credit balance for the configured key |
+| `cast_request_upload` | no | (hosted only) One-time link where the user uploads their own audio file |
+| `cast_get_upload` | no | (hosted only) Has the file arrived? pending, ready, rejected, expired or gone |
 
 Prompts and resources: the server offers four starter prompts (`video_from_topic`, `video_from_script`, `music_video`, `greeting_card`) and two resources (`cast://pricing`, `cast://guide`) that clients can show as ready-made requests.
 
@@ -134,3 +136,18 @@ Give it the audio with `kind: "url"` (a public link) or, on the local stdio serv
 ## backdrop
 
 Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "auto"` (default: AI-picked stock footage, but lines about space get NASA/ESA/CSA Hubble and Webb images), `"stock"` (stock footage only) or `"nasa"` (Hubble and Webb images for every line). `music_space` always uses the NASA images and rejects `backdrop`.
+
+## Uploading a file from a chat (hosted)
+
+The hosted server cannot read chat attachments or files on the user's computer. For audio that is not at a public
+URL, the agent asks for an upload link:
+
+1. `cast_request_upload` (optional `filename`, `size_bytes`, `purpose`) returns `https://cast.e3d.ai/u/<token>` and an `upload_id`.
+2. The agent shows the link; the user opens it and drops the file (mp3, m4a, wav, aac, ogg, flac or mp4, up to 80 MB).
+3. `cast_get_upload` with the `upload_id` returns `ready` (or `rejected` with the reason; the same link still works).
+4. `cast_quote` and `cast_create_video` with `kind: "upload"` and `upload_id`, for example `preset: "music_space"`.
+
+The link works for one successful upload and expires after 30 minutes. It belongs to the credit key that asked for
+it: only that key can use the upload. Each key can have 5 links open and request 10 a day. The file type is checked from
+its bytes (not the file name), the file is probed with ffprobe, and uploads are deleted 24 hours after they arrive.
+Self-hosters: `CAST_HOSTED_UPLOAD_MAX_MB` (default 80) sets the size limit.
