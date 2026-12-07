@@ -8,6 +8,7 @@ const path = require('path');
 const readline = require('readline');
 const { createClient, redact } = require('./client');
 const { createTools, errorText } = require('./tools');
+const { PROMPTS, RESOURCES } = require('./content');
 
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const VERSION = (() => {
@@ -35,8 +36,8 @@ function loadConfig(env = process.env) {
 
 const INSTRUCTIONS = [
   'Cast turns a topic, a transcript or an audio URL into a finished captioned video.',
-  'Workflow: cast_quote first (free), then cast_create_video with max_credits (spends credits), then cast_get_job with wait_seconds until it succeeds, then cast_download_artifact (or, on the hosted server, cast_get_download_link) to get the video.',
-  'Never create a video unless the user asked for one. Tell the user the quoted cost before spending.',
+  'Workflow: for a normal request call cast_make_video (it quotes, spends credits, waits and returns the result; max_credits is optional); if it says the render is still running, call cast_get_job with wait_seconds. Use cast_quote (free) first when the user wants the price before deciding, and cast_create_video when you need an explicit spend limit. cast_download_artifact (or, on the hosted server, cast_get_download_link) to get the video.',
+  'Never create a video unless the user asked for one. Tell the user what it cost, and quote first (cast_quote, free) when they ask for the price or the job looks large.',
   'Cast does not publish or email anything; it only produces files.',
 ].join(' ');
 
@@ -91,7 +92,7 @@ function createServer({ env = process.env, write, log = () => {}, fetchImpl, key
         const protocolVersion = SUPPORTED_PROTOCOLS.includes(asked) ? asked : SUPPORTED_PROTOCOLS[0];
         return reply(id, {
           protocolVersion,
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false, subscribe: false } },
           serverInfo: { name: 'e3d-cast', version: VERSION },
           instructions: INSTRUCTIONS,
         });
@@ -100,7 +101,7 @@ function createServer({ env = process.env, write, log = () => {}, fetchImpl, key
         return reply(id, {});
       case 'tools/list':
         return reply(id, {
-          tools: tools.map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations })),
+          tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })),
         });
       case 'tools/call': {
         const outcome = await callTool(params);
@@ -108,9 +109,24 @@ function createServer({ env = process.env, write, log = () => {}, fetchImpl, key
         return reply(id, outcome.result);
       }
       case 'resources/list':
-        return reply(id, { resources: [] });
+        return reply(id, { resources: RESOURCES.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })) });
+      case 'resources/read': {
+        const resource = RESOURCES.find((r) => r.uri === (params && params.uri));
+        if (!resource) return replyError(id, -32002, `Resource not found: ${params && params.uri}`);
+        return reply(id, { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: resource.text }] });
+      }
       case 'prompts/list':
-        return reply(id, { prompts: [] });
+        return reply(id, { prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
+      case 'prompts/get': {
+        const prompt = PROMPTS.find((p) => p.name === (params && params.name));
+        if (!prompt) return replyError(id, -32602, `Unknown prompt: ${params && params.name}`);
+        try {
+          const args = (params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)) ? params.arguments : {};
+          return reply(id, { description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text: prompt.build(args) } }] });
+        } catch (error) {
+          return replyError(id, error.code || -32602, error.message);
+        }
+      }
       default:
         return replyError(id, -32601, `Method not found: ${method}`);
     }

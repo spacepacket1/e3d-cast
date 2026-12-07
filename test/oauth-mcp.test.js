@@ -40,6 +40,7 @@ async function startApi() {
       if (req.url === '/api/cast/capabilities') return send(200, { inputs: ['url'], presets: ['short'], tiers: [] });
       if (req.url.endsWith('/quote')) return send(200, { estimatedCredits: 120 });
       if (req.url === '/api/cast/prompt-to-podcast') return known ? send(200, { jobId: 'cast_job_abc12345', status: 'queued', spentCredits: 103, balance: { credits: 1658 } }) : send(401, { error: 'no' });
+      if (known && /^\/api\/cast\/jobs\/cast_job_[0-9a-f]+$/.test(req.url)) return send(200, { jobId: 'cast_job_abc12345', status: 'succeeded' });
       const m = req.url.match(/^\/api\/cast\/jobs\/(cast_job_[0-9a-f]+)\/artifacts(?:\/(\w+))?$/);
       if (m && known) {
         if (!m[2]) return send(200, { artifacts: [{ artifactId: 'video', type: 'mp4', contentType: 'video/mp4', bytes: VIDEO.length, sha256: VIDEO_SHA }] });
@@ -317,11 +318,22 @@ test('hosted tools: download link replaces local download; per-video cap applies
   const list = await (await cast.mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, KEY)).json();
   const names = list.result.tools.map((t) => t.name);
   assert.ok(names.includes('cast_get_download_link'));
+  assert.ok(names.includes('cast_make_video'));
   assert.ok(!names.includes('cast_download_artifact'), 'no tool that writes to the server disk');
 
   const over = await cast.tool(KEY, 'cast_create_video', { kind: 'prompt', topic: 'x', max_credits: 501 });
   assert.strictEqual(over.isError, true);
   assert.match(over.content[0].text, /limit of 500/);
+
+  // one call: quote, spend, wait, and a working download link, with the hosted limits still applied
+  const made = await cast.tool(KEY, 'cast_make_video', { kind: 'prompt', topic: 'x', wait_seconds: 5 });
+  assert.ok(!made.isError, JSON.stringify(made));
+  assert.ok(made.structuredContent.download_url.startsWith(`${ISSUER}/mcp/dl/`));
+  assert.ok(!made.structuredContent.download_url.includes(KEY));
+  const madeFile = await fetch(cast.url + new URL(made.structuredContent.download_url).pathname);
+  assert.strictEqual(madeFile.status, 200);
+  const tooBig = await cast.tool(KEY, 'cast_make_video', { kind: 'prompt', topic: 'x', max_credits: 501 });
+  assert.strictEqual(tooBig.isError, true);
 
   const link = await cast.tool(KEY, 'cast_get_download_link', { job_id: 'cast_job_abc12345' });
   assert.ok(!link.isError, JSON.stringify(link));

@@ -21,6 +21,16 @@ const ARTIFACT_ID = /^[a-z][a-z0-9_]{0,40}$/;
 
 const ACCOUNT_URL = 'https://cast.e3d.ai/account.html';
 
+// cast_make_video spends without the caller naming a ceiling, so it has a default one: short renders are cheap,
+// everything else (music videos, YouTube-length) gets a little more room. Never above the server's hard cap.
+const SHORT_PRESETS = new Set(['short', 'transcript_short']);
+const DEFAULT_MAX_SHORT = 200;
+const DEFAULT_MAX_OTHER = 400;
+function defaultMaxCredits(args, hardCap) {
+  const preset = args.preset || defaultPreset(args.kind);
+  return Math.min(SHORT_PRESETS.has(preset) ? DEFAULT_MAX_SHORT : DEFAULT_MAX_OTHER, hardCap);
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function fail(message) {
@@ -179,6 +189,125 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     return { uploadId: up.uploadId, sizeBytes: up.sizeBytes, digest: crypto.createHash('sha256').update(data).digest('hex') };
   }
 
+  // ---- shared by cast_create_video and cast_make_video ----
+  // Quotes, enforces the ceiling, starts the job. Returns { refused: true, estimate } (nothing spent) or the started job.
+  async function startVideo(args, max) {
+    if (config.readOnly) throw fail('This Cast MCP server is in read-only mode (CAST_MCP_READ_ONLY). It cannot create videos.');
+    if (!client.hasKey) {
+      throw fail(`No credit key configured. Set CAST_CREDIT_KEY in the MCP server environment. Get credits at ${ACCOUNT_URL}`);
+    }
+    if (!Number.isInteger(max) || max < 1) throw fail('max_credits is required: the most credits you are willing to spend, as a whole number');
+    if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
+
+    const quoteReq = buildQuote(args, { hosted: !!hosted });
+    const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
+    const estimate = Number(quote.estimatedCredits);
+    if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
+    if (estimate > max) return { refused: true, estimate };
+
+    if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
+
+    const ctx = { hosted: !!hosted };
+    if (args.kind === 'audio_file') ctx.upload = await uploadAudioFile(String(args.path).trim());
+    const built = buildSubmit(args, ctx);
+    // a retry re-uploads and gets a new upload id; key the de-duplication on the file's content instead
+    if (ctx.upload) built.keyBody = { ...built.body, input: { kind: 'upload', sha256: ctx.upload.digest } };
+    const key = idempotencyKey(args, built);
+    const job = await client.json(built.path, {
+      method: 'POST',
+      body: built.body,
+      auth: true,
+      headers: { 'idempotency-key': key },
+    });
+    if (hooks.afterSpend) hooks.afterSpend(Number(job.spentCredits) || 0);
+    const data = {
+      job_id: job.jobId,
+      status: job.status,
+      spent_credits: job.spentCredits,
+      balance_credits: job.balance && job.balance.credits,
+      estimated_seconds: job.estimatedDurationSeconds,
+      idempotency_key: key,
+    };
+    if (typeof job.generatedText === 'string') data.script_preview = job.generatedText.slice(0, 1200);
+    return { refused: false, job, data, estimate };
+  }
+
+  // Polls a job until it is finished or waitMs has passed.
+  async function waitForJob(jobId, waitMs, ctx) {
+    const deadline = Date.now() + waitMs;
+    let job;
+    for (;;) {
+      job = await client.json(`/api/cast/jobs/${jobId}`, { auth: true });
+      if (TERMINAL.has(job.status) || Date.now() >= deadline) break;
+      if (ctx && ctx.cancelled && ctx.cancelled()) break;
+      await sleep(Math.min(config.pollMs || 4000, Math.max(0, deadline - Date.now())));
+    }
+    return job;
+  }
+
+  async function listArtifacts(jobId) {
+    const list = await client.json(`/api/cast/jobs/${jobId}/artifacts`, { auth: true });
+    return list.artifacts || list;
+  }
+
+  // The status fields every job-reporting tool returns. A succeeded job also lists its files.
+  async function jobData(jobId, job) {
+    const data = { job_id: jobId, status: job.status };
+    if (job.progress !== undefined) data.progress = job.progress;
+    if (job.error) data.error = typeof job.error === 'string' ? job.error : JSON.stringify(job.error).slice(0, 500);
+    if (job.status === 'succeeded') {
+      const artifacts = await listArtifacts(jobId);
+      data.artifacts = summarizeArtifacts(artifacts);
+      const video = artifacts.find((a) => a.artifactId === 'video');
+      if (video && hosted) {
+        const link = hosted.makeDownloadLink(jobId, 'video', video);
+        data.download_url = link.url;
+        data.download_expires_in_seconds = link.expiresInSeconds;
+      }
+    }
+    return data;
+  }
+
+  async function downloadArtifact(jobId, artifactId) {
+    const artifacts = await listArtifacts(jobId);
+    const meta = artifacts.find((a) => a.artifactId === artifactId);
+    if (!meta) throw fail(`No artifact "${artifactId}" on this job. Available: ${artifacts.map((a) => a.artifactId).join(', ') || 'none (is the job finished?)'}`);
+    if (meta.bytes > config.maxDownloadBytes) throw fail(`That file is ${meta.bytes} bytes, above the ${config.maxDownloadBytes} byte download limit (CAST_MCP_MAX_DOWNLOAD_MB).`);
+
+    const extension = { mp4: 'mp4', srt: 'srt', thumbnail: 'png', manifest: 'json', metadata: 'json', social_copy: 'json', transcript: 'txt' }[meta.type] || 'bin';
+    fs.mkdirSync(downloadDir, { recursive: true });
+    const finalPath = path.join(downloadDir, `${jobId}-${artifactId}.${extension}`);
+    const partPath = `${finalPath}.part`;
+
+    const response = await client.raw(`/api/cast/jobs/${jobId}/artifacts/${artifactId}`, { auth: true });
+    if (!response.ok) throw new CastApiError(`Download failed: HTTP ${response.status}`, { status: response.status });
+    if (!response.body) throw fail('Cast returned an empty download');
+
+    const hash = crypto.createHash('sha256');
+    let bytes = 0;
+    const counter = async function* (source) {
+      for await (const chunk of source) {
+        bytes += chunk.length;
+        if (bytes > config.maxDownloadBytes) throw fail('Download exceeded the size limit and was stopped');
+        hash.update(chunk);
+        yield chunk;
+      }
+    };
+    try {
+      await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(partPath));
+    } catch (error) {
+      fs.rmSync(partPath, { force: true });
+      throw error;
+    }
+    const digest = hash.digest('hex');
+    if (meta.sha256 && digest !== meta.sha256) {
+      fs.rmSync(partPath, { force: true });
+      throw fail('The downloaded file did not match its published SHA-256, so it was discarded. Try again.');
+    }
+    fs.renameSync(partPath, finalPath);
+    return { path: finalPath, bytes, sha256: digest, artifact_id: artifactId, type: meta.type };
+  }
+
   const requestProps = {
     kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "audio_file": an audio file on this machine (local MCP server only).' },
     topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
@@ -196,6 +325,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
   const tools = [
     {
       name: 'cast_capabilities',
+      title: 'What Cast can make',
       description: 'Describe what Cast can do: input kinds, output presets, tier limits and caption styles. Free, needs no credit key.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, openWorldHint: true },
@@ -221,6 +351,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     },
     {
       name: 'cast_get_balance',
+      title: 'Credit balance',
       description: 'Show the credit balance for the configured Cast credit key. Free. Credits can be bought at https://cast.e3d.ai/account.html.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, openWorldHint: true },
@@ -232,6 +363,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     },
     {
       name: 'cast_quote',
+      title: 'Get a price quote',
       description: 'Estimate the credit cost of a video before making it. Free, spends nothing, needs no credit key. Always quote before cast_create_video. For prompt and card jobs the render part is an estimate that depends on the generated script length.',
       inputSchema: {
         type: 'object',
@@ -250,6 +382,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     },
     {
       name: 'cast_create_video',
+      title: 'Start a video (explicit spend limit)',
       description: 'Make a video. THIS SPENDS CREDITS from the configured credit key. It quotes first and refuses to start if the estimate is above max_credits. Returns a job id immediately; the render takes about one to two minutes, so then call cast_get_job with wait_seconds. Does not publish anywhere and does not email anyone.',
       inputSchema: {
         type: 'object',
@@ -268,53 +401,86 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       spends: true,
       async handler(args) {
-        if (config.readOnly) throw fail('This Cast MCP server is in read-only mode (CAST_MCP_READ_ONLY). It cannot create videos.');
-        if (!client.hasKey) {
-          throw fail(`No credit key configured. Set CAST_CREDIT_KEY in the MCP server environment. Get credits at ${ACCOUNT_URL}`);
+        const started = await startVideo(args, args.max_credits);
+        if (started.refused) {
+          throw fail(`Nothing spent. The estimate is ${started.estimate} credits, which is above your max_credits of ${args.max_credits}. Raise max_credits or shorten the input.`);
         }
-        const max = args.max_credits;
-        if (!Number.isInteger(max) || max < 1) throw fail('max_credits is required: the most credits you are willing to spend, as a whole number');
-        if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
-
-        const quoteReq = buildQuote(args, { hosted: !!hosted });
-        const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
-        const estimate = Number(quote.estimatedCredits);
-        if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
-        if (estimate > max) {
-          throw fail(`Nothing spent. The estimate is ${estimate} credits, which is above your max_credits of ${max}. Raise max_credits or shorten the input.`);
-        }
-
-        if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
-
-        const ctx = { hosted: !!hosted };
-        if (args.kind === 'audio_file') ctx.upload = await uploadAudioFile(String(args.path).trim());
-        const built = buildSubmit(args, ctx);
-        // a retry re-uploads and gets a new upload id; key the de-duplication on the file's content instead
-        if (ctx.upload) built.keyBody = { ...built.body, input: { kind: 'upload', sha256: ctx.upload.digest } };
-        const key = idempotencyKey(args, built);
-        const job = await client.json(built.path, {
-          method: 'POST',
-          body: built.body,
-          auth: true,
-          headers: { 'idempotency-key': key },
-        });
-        if (hooks.afterSpend) hooks.afterSpend(Number(job.spentCredits) || 0);
-        const data = {
-          job_id: job.jobId,
-          status: job.status,
-          spent_credits: job.spentCredits,
-          balance_credits: job.balance && job.balance.credits,
-          estimated_seconds: job.estimatedDurationSeconds,
-          idempotency_key: key,
-        };
-        if (typeof job.generatedText === 'string') data.script_preview = job.generatedText.slice(0, 1200);
+        const { job, data } = started;
         const text = `Started ${job.jobId} (${job.status}). Spent ${job.spentCredits} credits, ${data.balance_credits} left. ` +
           `Next: call cast_get_job with job_id "${job.jobId}" and wait_seconds ${Math.min(90, maxWait)} to wait for the render.`;
         return ok(text, data);
       },
     },
     {
+      name: 'cast_make_video',
+      title: 'Make a video',
+      description: 'Use this when the user wants a finished video from a topic, a script, or an audio file or link. It quotes, starts the render, waits, and returns the result in one call. THIS SPENDS CREDITS. max_credits is optional: it defaults to 200 for short videos (preset short or transcript_short) and 400 for other presets, and the job is refused before any spend if the quote is higher, in which case you get the price back and should ask the user before calling again with a higher max_credits. Long renders (youtube, music_space) usually take longer than the wait, so the result may say "running": call cast_get_job with the job_id to keep waiting. When finished you get a download link (hosted) or the saved file path (local). Does not publish or email anything.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...requestProps,
+          max_credits: { type: 'integer', minimum: 1, maximum: hardCap, description: `Optional. Most credits to spend (at most ${hardCap}). Default 200 for short and transcript_short, 400 for other presets.` },
+          wait_seconds: { type: 'integer', minimum: 0, maximum: maxWait, description: `How long to wait for the render before returning (max ${maxWait}s). Default ${Math.min(90, maxWait)}.` },
+          title: { type: 'string', description: 'Optional video title.' },
+          description: { type: 'string', description: 'Optional description.' },
+          end_card: { type: 'boolean', description: 'Append the "Made with Cast" end card. Default true.' },
+          dry_run: { type: 'boolean', description: 'Run a watermarked preview that does not render a real video. Default false.' },
+          idempotency_key: { type: 'string', description: 'Optional. Reuse the same key to safely retry without paying twice. By default identical requests within 10 minutes are de-duplicated.' },
+        },
+        required: ['kind'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      spends: true,
+      async handler(args, ctx) {
+        const max = args.max_credits === undefined ? defaultMaxCredits(args, hardCap) : args.max_credits;
+        const started = await startVideo(args, max);
+        if (started.refused) {
+          const data = { status: 'needs_confirmation', estimated_credits: started.estimate, max_credits: max, spent_credits: 0 };
+          const text = started.estimate > hardCap
+            ? `Nothing spent. The estimate is ${started.estimate} credits, which is above this server's limit of ${hardCap} per video. Shorten the input or use a smaller preset.`
+            : `Nothing spent. The estimate is ${started.estimate} credits, above the ${max} limit${args.max_credits === undefined ? ' that applies when max_credits is not given' : ''}. ` +
+              `Tell the user the price and, if they agree, call cast_make_video again with max_credits ${started.estimate}.`;
+          return ok(text, data);
+        }
+        const { job, data: startData } = started;
+        const waitMs = Math.min(Math.max(args.wait_seconds === undefined ? 90 : Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
+        const spent = `Spent ${startData.spent_credits} credits${startData.balance_credits !== undefined ? `, ${startData.balance_credits} left` : ''}.`;
+        let finalJob;
+        let data;
+        try {
+          finalJob = await waitForJob(job.jobId, waitMs, ctx);
+          data = { ...startData, ...(await jobData(job.jobId, finalJob)) };
+        } catch (error) {
+          // The job exists and credits are spent: never lose the job id because a status check failed.
+          return ok(`Started ${job.jobId} and ${spent} Checking its status failed (${errorText(error, config.key)}), but the render continues. ` +
+            `Call cast_get_job with job_id "${job.jobId}" to get the result.`, { ...startData, status: job.status || 'queued', status_check_failed: true });
+        }
+        let text;
+        if (finalJob.status === 'succeeded') {
+          if (data.download_url) {
+            text = `Done. ${spent} Download link for the video (valid ${Math.round(data.download_expires_in_seconds / 60)} minutes): ${data.download_url}`;
+          } else {
+            try {
+              const saved = await downloadArtifact(job.jobId, 'video');
+              data.saved_path = saved.path;
+              data.sha256 = saved.sha256;
+              text = `Done. ${spent} Saved the video to ${saved.path} (${saved.bytes} bytes, SHA-256 verified).`;
+            } catch (error) {
+              text = `Done. ${spent} The video is ready but saving it failed (${errorText(error, config.key)}). Call cast_download_artifact with job_id "${job.jobId}" to retry.`;
+            }
+          }
+        } else if (TERMINAL.has(finalJob.status)) {
+          text = `${job.jobId} ${finalJob.status}.${data.error ? ` Error: ${data.error}.` : ''} ${spent}`;
+        } else {
+          text = `Started ${job.jobId}; still rendering (${finalJob.status}). ${spent} Call cast_get_job with job_id "${job.jobId}" and wait_seconds ${Math.min(90, maxWait)} to keep waiting; it returns the download link when finished.`;
+        }
+        return ok(text, data);
+      },
+    },
+    {
       name: 'cast_get_job',
+      title: 'Check a video job',
       description: 'Check a video job. With wait_seconds it waits until the job finishes so you can poll in one call. When it has succeeded, the artifact list (video, captions, thumbnail, metadata) is included. Free.',
       inputSchema: {
         type: 'object',
@@ -329,30 +495,21 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       async handler(args, ctx) {
         if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
         const waitMs = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), maxWait) * 1000;
-        const deadline = Date.now() + waitMs;
-        let job;
-        for (;;) {
-          job = await client.json(`/api/cast/jobs/${args.job_id}`, { auth: true });
-          if (TERMINAL.has(job.status) || Date.now() >= deadline) break;
-          if (ctx && ctx.cancelled && ctx.cancelled()) break;
-          await sleep(Math.min(config.pollMs || 4000, Math.max(0, deadline - Date.now())));
-        }
-        const data = { job_id: args.job_id, status: job.status };
-        if (job.progress !== undefined) data.progress = job.progress;
-        if (job.error) data.error = typeof job.error === 'string' ? job.error : JSON.stringify(job.error).slice(0, 500);
-        if (job.status === 'succeeded') {
-          const list = await client.json(`/api/cast/jobs/${args.job_id}/artifacts`, { auth: true });
-          data.artifacts = summarizeArtifacts(list.artifacts || list);
-        }
+        const job = await waitForJob(args.job_id, waitMs, ctx);
+        const data = await jobData(args.job_id, job);
         let text = `${args.job_id}: ${job.status}.`;
-        if (job.status === 'succeeded') text += ' Call cast_download_artifact to save the video (artifact_id "video") to disk.';
-        else if (!TERMINAL.has(job.status)) text += ' Still working. Call again with wait_seconds.';
+        if (job.status === 'succeeded') {
+          text += data.download_url
+            ? ` Download link for the video (valid ${Math.round(data.download_expires_in_seconds / 60)} minutes): ${data.download_url}`
+            : ' Call cast_download_artifact to save the video (artifact_id "video") to disk.';
+        } else if (!TERMINAL.has(job.status)) text += ' Still working. Call again with wait_seconds.';
         else if (data.error) text += ` Error: ${data.error}`;
         return ok(text, data);
       },
     },
     {
       name: 'cast_download_artifact',
+      title: 'Save a finished file',
       description: `Download a finished job's file (video, captions, thumbnail, metadata) to this machine, into ${downloadDir}. Checks the SHA-256. Returns the saved path. Artifacts expire after about a week. Free.`,
       inputSchema: {
         type: 'object',
@@ -368,49 +525,13 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         if (!JOB_ID.test(args.job_id || '')) throw fail('job_id must look like cast_job_ followed by hex characters');
         const artifactId = args.artifact_id || 'video';
         if (!ARTIFACT_ID.test(artifactId)) throw fail('artifact_id must be lowercase letters, digits or underscores');
-        const list = await client.json(`/api/cast/jobs/${args.job_id}/artifacts`, { auth: true });
-        const artifacts = list.artifacts || list;
-        const meta = artifacts.find((a) => a.artifactId === artifactId);
-        if (!meta) throw fail(`No artifact "${artifactId}" on this job. Available: ${artifacts.map((a) => a.artifactId).join(', ') || 'none (is the job finished?)'}`);
-        if (meta.bytes > config.maxDownloadBytes) throw fail(`That file is ${meta.bytes} bytes, above the ${config.maxDownloadBytes} byte download limit (CAST_MCP_MAX_DOWNLOAD_MB).`);
-
-        const extension = { mp4: 'mp4', srt: 'srt', thumbnail: 'png', manifest: 'json', metadata: 'json', social_copy: 'json', transcript: 'txt' }[meta.type] || 'bin';
-        fs.mkdirSync(downloadDir, { recursive: true });
-        const finalPath = path.join(downloadDir, `${args.job_id}-${artifactId}.${extension}`);
-        const partPath = `${finalPath}.part`;
-
-        const response = await client.raw(`/api/cast/jobs/${args.job_id}/artifacts/${artifactId}`, { auth: true });
-        if (!response.ok) throw new CastApiError(`Download failed: HTTP ${response.status}`, { status: response.status });
-        if (!response.body) throw fail('Cast returned an empty download');
-
-        const hash = crypto.createHash('sha256');
-        let bytes = 0;
-        const counter = async function* (source) {
-          for await (const chunk of source) {
-            bytes += chunk.length;
-            if (bytes > config.maxDownloadBytes) throw fail('Download exceeded the size limit and was stopped');
-            hash.update(chunk);
-            yield chunk;
-          }
-        };
-        try {
-          await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(partPath));
-        } catch (error) {
-          fs.rmSync(partPath, { force: true });
-          throw error;
-        }
-        const digest = hash.digest('hex');
-        if (meta.sha256 && digest !== meta.sha256) {
-          fs.rmSync(partPath, { force: true });
-          throw fail('The downloaded file did not match its published SHA-256, so it was discarded. Try again.');
-        }
-        fs.renameSync(partPath, finalPath);
-        const data = { path: finalPath, bytes, sha256: digest, artifact_id: artifactId, type: meta.type };
-        return ok(`Saved ${artifactId} to ${finalPath} (${bytes} bytes, SHA-256 verified).`, data);
+        const data = await downloadArtifact(args.job_id, artifactId);
+        return ok(`Saved ${artifactId} to ${data.path} (${data.bytes} bytes, SHA-256 verified).`, data);
       },
     },
     ...(hosted ? [{
       name: 'cast_get_download_link',
+      title: 'Get a download link',
       description: 'Get a temporary download link (valid 15 minutes) for a finished job\'s file: video (default), captions, thumbnail, metadata, social_copy, source_transcript or manifest. Give the link to the user; it works in a browser without signing in. Free.',
       inputSchema: {
         type: 'object',

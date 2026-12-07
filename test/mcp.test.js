@@ -85,7 +85,7 @@ function harness(stub, env = {}) {
 
 const textOf = (result) => result.content.map((c) => c.text).join('\n');
 
-test('initialize negotiates protocol and tools/list exposes the six tools with annotations', async () => {
+test('initialize negotiates protocol and tools/list exposes the tools with annotations', async () => {
   const stub = await startStub();
   const h = harness(stub);
   const init = await h.rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } });
@@ -95,7 +95,7 @@ test('initialize negotiates protocol and tools/list exposes the six tools with a
   assert.strictEqual(unknown.result.protocolVersion, '2025-06-18');
   const list = await h.rpc('tools/list');
   const names = list.result.tools.map((t) => t.name).sort();
-  assert.deepStrictEqual(names, ['cast_capabilities', 'cast_create_video', 'cast_download_artifact', 'cast_get_balance', 'cast_get_job', 'cast_quote']);
+  assert.deepStrictEqual(names, ['cast_capabilities', 'cast_create_video', 'cast_download_artifact', 'cast_get_balance', 'cast_get_job', 'cast_make_video', 'cast_quote']);
   const create = list.result.tools.find((t) => t.name === 'cast_create_video');
   assert.strictEqual(create.annotations.readOnlyHint, false);
   assert.ok(create.inputSchema.required.includes('max_credits'));
