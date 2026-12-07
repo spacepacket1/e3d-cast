@@ -12,6 +12,7 @@
 
 const { createServer } = require('./server');
 const { createClient, redact } = require('./client');
+const { forCaller: uploadsForCaller } = require('./uploads');
 const { readBody, sendJson, createLimiter, CREDIT_KEY } = require('../oauth/handlers');
 
 const DOWNLOAD_TTL_SECONDS = 15 * 60;
@@ -20,7 +21,7 @@ const JOB_ID = /^cast_job_[0-9a-f]{8,64}$/;
 const FILE_EXT = { mp4: 'mp4', srt: 'srt', thumbnail: 'png', manifest: 'json', metadata: 'json', social_copy: 'json', transcript: 'txt' };
 const CONTENT_TYPES = new Set(['video/mp4', 'application/x-subrip', 'image/png', 'application/json', 'text/plain']);
 
-function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now = Date.now }) {
+function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now = Date.now, uploadStore = null }) {
   const maxCredits = limits.maxCredits || 500;
   const dailyCredits = limits.dailyCredits || 1500;
   const maxWaitSeconds = limits.maxWaitSeconds || 60;
@@ -64,6 +65,7 @@ function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now 
         afterSpend: (credits) => store.addSpend(auth.principal, credits),
       },
       hosted: {
+        uploads: uploadStore ? uploadsForCaller({ store: uploadStore, key: auth.key, baseUrl: issuer }) : undefined,
         makeDownloadLink: (jobId, artifactId, meta) => {
           const token = store.seal({ t: 'dl', k: auth.key, j: jobId, a: artifactId, ty: meta.type, exp: now() + DOWNLOAD_TTL_SECONDS * 1000 });
           return { url: `${issuer}/mcp/dl/${token}`, expiresInSeconds: DOWNLOAD_TTL_SECONDS };

@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /u/
 
 Sitemap: https://cast.e3d.ai/sitemap.xml

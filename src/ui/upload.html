@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Upload your audio to Cast</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/styles.css?v=1">
+    <!-- No analytics, fonts or third-party scripts on this page: its address contains a one-time upload token. -->
+    <style>
+      .upload-wrap { max-width: 560px; margin: 56px auto; padding: 0 20px; }
+      .upload-card { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 28px; background: var(--panel); box-shadow: var(--shadow-md); }
+      .upload-card h1 { margin: 0 0 12px; font-size: 1.6rem; line-height: 1.2; }
+      .upload-card p { margin: 0 0 8px; }
+      .drop { display: block; box-sizing: border-box; margin-top: 20px; border: 2px dashed var(--line-strong); border-radius: var(--radius); padding: 36px 16px; text-align: center; cursor: pointer; background: var(--bg-soft); }
+      .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+      .drop[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+      .bar { height: 10px; margin-top: 18px; background: var(--bg-strong); border-radius: 999px; overflow: hidden; }
+      .bar > span { display: block; height: 100%; width: 0; background: var(--accent-grad); transition: width 0.15s; }
+      .msg { margin-top: 16px; min-height: 1.4em; }
+      .msg.error { color: var(--danger); }
+      .msg.ok { color: var(--success); font-weight: 600; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="upload-wrap">
+      <div class="upload-card">
+        <h1>Upload your audio</h1>
+        <p id="intro" class="small">Checking your link…</p>
+        <label id="drop" class="drop hidden" for="file" tabindex="0">
+          <strong>Drop your audio file here</strong><br>
+          <span class="small">or click to choose one (mp3, m4a, wav, aac, ogg, flac, mp4)</span>
+          <input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.ogg,.flac,.mp4" class="hidden">
+        </label>
+        <div id="bar" class="bar hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span id="fill"></span></div>
+        <p id="msg" class="msg" role="status" aria-live="polite"></p>
+        <p class="small">This link works once and expires 30 minutes after it was created. Your file is used only for the video you asked for and is deleted within 24 hours.</p>
+      </div>
+    </main>
+    <script src="/upload.js"></script>
+  </body>
+</html>

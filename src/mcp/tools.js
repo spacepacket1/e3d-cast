@@ -6,11 +6,12 @@ const path = require('path');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const { CastApiError, redact } = require('./client');
+const { createUploadTools } = require('./uploads');
 
 const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'developer_demo', 'news_brief', 'minimal_subtitles'];
 const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video', 'music_space'];
 const TIERS = ['free', 'starter', 'pro', 'studio'];
-const KINDS = ['prompt', 'card', 'transcript', 'url', 'audio_file'];
+const KINDS = ['prompt', 'card', 'transcript', 'url', 'audio_file', 'upload'];
 const BACKDROPS = ['auto', 'stock', 'nasa'];
 const MAX_AUDIO_FILE_BYTES = 80 * 1024 * 1024;
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
@@ -42,7 +43,7 @@ function fail(message) {
 // ---- request building ---------------------------------------------------
 
 function defaultPreset(kind) {
-  return (kind === 'url' || kind === 'audio_file') ? 'short' : 'transcript_short';
+  return (kind === 'url' || kind === 'audio_file' || kind === 'upload') ? 'short' : 'transcript_short';
 }
 
 function validateRequest(args, ctx = {}) {
@@ -50,8 +51,9 @@ function validateRequest(args, ctx = {}) {
   if (!KINDS.includes(kind)) throw fail(`kind must be one of: ${KINDS.join(', ')}`);
   const preset = args.preset || defaultPreset(kind);
   if (!PRESETS.includes(preset)) throw fail(`preset must be one of: ${PRESETS.join(', ')}`);
-  if (preset === 'music_space' && kind !== 'url' && kind !== 'audio_file') throw fail('music_space needs kind "url" (a link to an mp3/audio file) or kind "audio_file" (a local file path, local MCP server only)');
-  if (kind === 'audio_file' && ctx.hosted) throw fail('kind "audio_file" reads a file from this machine, so it only works with the local MCP server. With the hosted server, host the audio at a public https URL and use kind "url".');
+  if (preset === 'music_space' && kind !== 'url' && kind !== 'audio_file' && kind !== 'upload') throw fail('music_space needs kind "url" (a link to an mp3/audio file), kind "upload" (hosted server: a file the user uploaded through cast_request_upload) or kind "audio_file" (a local file path, local MCP server only)');
+  if (kind === 'audio_file' && ctx.hosted) throw fail('kind "audio_file" reads a file from this machine, so it only works with the local MCP server. With the hosted server, call cast_request_upload to get a link where the user can upload the file (then kind "upload"), or use a public https URL with kind "url".');
+  if (kind === 'upload' && !ctx.hosted) throw fail('kind "upload" is for the hosted server (cast_request_upload). On the local server use kind "audio_file" with a file path.');
   if (args.backdrop !== undefined && !BACKDROPS.includes(args.backdrop)) throw fail(`backdrop must be one of: ${BACKDROPS.join(', ')}`);
   if (args.direction !== undefined) {
     if (typeof args.direction !== 'string' || args.direction.length > 500) throw fail('direction must be text of at most 500 characters');
@@ -66,10 +68,11 @@ function validateRequest(args, ctx = {}) {
   if (args.occasion !== undefined && !OCCASIONS.includes(args.occasion)) {
     throw fail(`occasion must be one of: ${OCCASIONS.join(', ')}`);
   }
-  const need = { prompt: 'topic', card: 'topic', transcript: 'transcript', url: 'url', audio_file: 'path' }[kind];
+  const need = { prompt: 'topic', card: 'topic', transcript: 'transcript', url: 'url', audio_file: 'path', upload: 'upload_id' }[kind];
   const value = args[need];
   if (typeof value !== 'string' || !value.trim()) throw fail(`${need} is required when kind is "${kind}"`);
   if (value.length > 200000) throw fail(`${need} is too long`);
+  if (kind === 'upload' && !/^cast_upload_[0-9a-f]{16}$/.test(value.trim())) throw fail('upload_id must look like cast_upload_ followed by 16 hex characters (from cast_request_upload)');
   if (kind === 'url') {
     let parsed;
     try { parsed = new URL(value); } catch (_error) { throw fail('url must be a valid https URL to an audio file'); }
@@ -97,6 +100,9 @@ function readAudioFile(filePath) {
 
 function buildQuote(args, ctx = {}) {
   const { kind, preset, tier, value } = validateRequest(args, ctx);
+  if (kind === 'upload') {
+    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options: baseOptions(args) } };
+  }
   if (kind === 'audio_file') {
     const file = readAudioFile(value);
     // a quote never uploads anything; the id only has to be well-formed
@@ -134,8 +140,8 @@ function buildSubmit(args, ctx = {}) {
     return { path: '/api/cast/jobs', body: { input: { kind: 'transcript', text: value }, preset, tier, options } };
   }
   options.transcriptionEngine = 'assemblyai';
-  if (kind === 'audio_file') {
-    if (!ctx.upload) throw fail('internal: audio_file was not uploaded');
+  if (kind === 'audio_file' || kind === 'upload') {
+    if (!ctx.upload) throw fail('internal: the audio file was not uploaded');
     return { path: '/api/cast/jobs', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options } };
   }
   return { path: '/api/cast/jobs', body: { input: { kind: 'url', url: value }, preset, tier, options } };
@@ -199,7 +205,8 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     if (!Number.isInteger(max) || max < 1) throw fail('max_credits is required: the most credits you are willing to spend, as a whole number');
     if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
 
-    const quoteReq = buildQuote(args, { hosted: !!hosted });
+    const heldUpload = args.kind === 'upload' && hosted && hosted.uploads ? hosted.uploads.resolve(String(args.upload_id || '').trim()) : undefined;
+    const quoteReq = buildQuote(args, { hosted: !!hosted, upload: heldUpload });
     const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
     const estimate = Number(quote.estimatedCredits);
     if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
@@ -207,7 +214,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
 
     if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
 
-    const ctx = { hosted: !!hosted };
+    const ctx = { hosted: !!hosted, upload: heldUpload };
     if (args.kind === 'audio_file') ctx.upload = await uploadAudioFile(String(args.path).trim());
     const built = buildSubmit(args, ctx);
     // a retry re-uploads and gets a new upload id; key the de-duplication on the file's content instead
@@ -313,6 +320,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
+    upload_id: { type: 'string', description: 'For kind "upload" (hosted server): the upload_id from cast_request_upload, after the user has uploaded their file and cast_get_upload says ready.' },
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
     direction: { type: 'string', maxLength: 500, description: 'Only for preset music_space: tell the music video how to behave, in plain words, e.g. "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan (order and length of nebulae, wormholes and black holes, camera energy, warm or cool colours). It can only steer those things, nothing else, and without it you get the default journey.' },
     backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
@@ -373,7 +381,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler(args) {
-        const built = buildQuote(args, { hosted: !!hosted });
+        const built = buildQuote(args, { hosted: !!hosted, upload: args.kind === 'upload' && hosted && hosted.uploads ? hosted.uploads.resolve(String(args.upload_id || '').trim()) : undefined });
         const quote = await client.json(built.path, { method: 'POST', body: built.body });
         const credits = quote.estimatedCredits;
         const text = `Estimated cost: ${credits} credits${quote.note ? `. ${quote.note}` : ''}`;
@@ -529,6 +537,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         return ok(`Saved ${artifactId} to ${data.path} (${data.bytes} bytes, SHA-256 verified).`, data);
       },
     },
+    ...(hosted && hosted.uploads ? createUploadTools({ hosted, ok, fail }) : []),
     ...(hosted ? [{
       name: 'cast_get_download_link',
       title: 'Get a download link',

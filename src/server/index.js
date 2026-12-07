@@ -6,7 +6,9 @@ const http = require('http');
 const path = require('path');
 const { URL } = require('url');
 const { createStore } = require('../oauth/store');
-const { createOAuth } = require('../oauth/handlers');
+const { createOAuth, createLimiter } = require('../oauth/handlers');
+const { createUploadStore } = require('../uploads/store');
+const { createUploadRoutes } = require('../uploads/routes');
 const { createMcpHttp } = require('../mcp/http');
 
 function loadDotEnv(cwd) {
@@ -305,6 +307,10 @@ function createServer(config = {}) {
 
   ensureDir(uploadDir);
 
+  // Upload links for the hosted MCP (cast_request_upload): file-backed in the upload dir, the same dir the worker reads.
+  const uploadStore = createUploadStore({ dir: uploadDir, maxBytes: Number(getEnv('CAST_HOSTED_UPLOAD_MAX_MB', '80')) * 1024 * 1024 });
+  const uploadRoutes = createUploadRoutes({ store: uploadStore, uiDir, limiter: createLimiter(30, 60 * 1000) });
+
   // Hosted MCP + OAuth ("Connect Cast to Claude"). Disable with CAST_HOSTED_MCP=off.
   const hostedMcpOn = getEnv('CAST_HOSTED_MCP', 'on') !== 'off' && config.hostedMcp !== false;
   let oauth = null;
@@ -332,7 +338,7 @@ function createServer(config = {}) {
       dailyCredits: Number(getEnv('CAST_HOSTED_MCP_DAILY_CREDITS', '1500')),
     };
     oauth = createOAuth({ store: oauthStore, issuer, uiDir, verifyKey, limits: mcpLimits });
-    mcpHttp = createMcpHttp({ store: oauthStore, issuer, apiBaseUrl: targetBaseUrl, limits: mcpLimits });
+    mcpHttp = createMcpHttp({ store: oauthStore, issuer, apiBaseUrl: targetBaseUrl, limits: mcpLimits, uploadStore });
   }
 
   const server = http.createServer(async (req, res) => {
@@ -345,6 +351,7 @@ function createServer(config = {}) {
       const requestUrl = new URL(req.url, 'http://127.0.0.1');
       if (oauth && (await oauth.handle(req, res, requestUrl))) return;
       if (mcpHttp && (await mcpHttp.handle(req, res, requestUrl))) return;
+      if (await uploadRoutes.handle(req, res, requestUrl)) return;
       if (req.method === 'GET' && requestUrl.pathname === '/ui-api/config') {
         return json(res, 200, {
           publicBaseUrl,
@@ -400,7 +407,9 @@ function createServer(config = {}) {
       });
     }
   });
-  server.on('close', () => { if (oauthStore) oauthStore.stop(); });
+  // Node's default request timeout is 5 minutes; an 80 MB upload on a slow connection needs longer (the store enforces its own 10 minute deadline).
+  server.requestTimeout = 12 * 60 * 1000;
+  server.on('close', () => { if (oauthStore) oauthStore.stop(); uploadStore.stop(); });
   return server;
 }
 
