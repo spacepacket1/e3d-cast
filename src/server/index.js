@@ -237,6 +237,8 @@ function serveFile(res, filePath) {
 // fs.createReadStream and honors Range requests -- serveFile()'s
 // fs.readFileSync would load the entire file into memory per request and
 // gives browsers no way to seek or resume a partial download.
+const CLEAN_PAGES = new Set(['/connect']);
+
 function serveSampleAsset(req, res, publicSamplesDir, requestPath) {
   const relative = decodeURIComponent(requestPath.replace(/^\/samples\//, ''));
   const resolved = path.resolve(publicSamplesDir, relative);
@@ -393,7 +395,8 @@ function createServer(config = {}) {
         return proxyRequest(req, res, targetBaseUrl);
       }
 
-      const relativePath = requestUrl.pathname === '/' ? '/index.html' : requestUrl.pathname;
+      // clean URLs for a few pages that are linked without an extension (/connect)
+      const relativePath = requestUrl.pathname === '/' ? '/index.html' : CLEAN_PAGES.has(requestUrl.pathname) ? `${requestUrl.pathname}.html` : requestUrl.pathname;
       const filePath = path.join(uiDir, relativePath);
       if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         return serveFile(res, filePath);

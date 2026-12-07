@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.spacepacket1/e3d-cast",
+  "title": "Cast by E3D",
+  "description": "Make captioned videos from a topic, script or song. Quote first, pay per video.",
+  "version": "1.0.0",
+  "websiteUrl": "https://cast.e3d.ai/connect",
+  "repository": {
+    "url": "https://github.com/spacepacket1/e3d-cast",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://cast.e3d.ai/mcp"
+    }
+  ]
+}

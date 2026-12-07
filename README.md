@@ -16,6 +16,10 @@ Cast is one of FutCo's live products. Use it at [cast.e3d.ai](https://cast.e3d.a
 | `scripts/` | UI build and deployment smoke test |
 | `docs/` | Deployment notes and the original hosted-Cast spec |
 
+## Use it from an AI app
+
+Add the hosted MCP server `https://cast.e3d.ai/mcp` to Claude, Cursor, VS Code or any app that supports remote MCP servers, then ask for a video. Setup snippets and example prompts are at [cast.e3d.ai/connect](https://cast.e3d.ai/connect); the tools are documented in [docs/mcp.md](docs/mcp.md). `server.json` is the manifest for the official MCP registry.
+
 ## How it fits together
 
 - **Rendering** is done by [e3d-pod2vid](https://github.com/spacepacket1/e3d-pod2vid), the audio-to-video pipeline. The worker hands it a manifest and collects the result.
