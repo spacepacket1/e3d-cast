@@ -31,13 +31,13 @@ function forCaller({ store, key, baseUrl }) {
   };
 }
 
-function createUploadTools({ hosted, ok, fail }) {
+function createUploadTools({ hosted, ok, fail, musicMaxSeconds = 60 }) {
   const uploads = hosted.uploads;
   const maxMb = Math.floor(uploads.maxBytes / 1048576);
   return [
     {
       name: 'cast_request_upload',
-      description: `Get a one-time link where the user can upload their own audio file (mp3, m4a, wav, aac, ogg, flac or mp4, up to ${maxMb} MB) for a Cast video, because you cannot read files from the user's computer or chat attachments. Show the link to the user and ask them to open it, drop the file, and tell you when it says done. Then call cast_get_upload, and use the upload_id with kind "upload" in cast_quote and cast_create_video. The link works once, for 30 minutes. Spends nothing. If the user has a public https link to the audio instead, use kind "url" and skip this.`,
+      description: `Get a one-time link where the user can upload their own audio file (mp3, m4a, wav, aac, ogg, flac or mp4, up to ${maxMb} MB) for a Cast video, because you cannot read files from the user's computer or chat attachments. Show the link to the user and ask them to open it, drop the file, and tell you when it says done. Then call cast_get_upload, and use the upload_id with kind "upload" in cast_quote and cast_create_video. For a music video (preset music_space) the track must be ${musicMaxSeconds} seconds or shorter for now, so tell the user that before they upload. The link works once, for 30 minutes. Spends nothing. If the user has a public https link to the audio instead, use kind "url" and skip this.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -82,7 +82,12 @@ function createUploadTools({ hosted, ok, fail }) {
           expired: 'The link expired. Call cast_request_upload for a new one.',
           gone: 'The file was deleted (uploads are kept 24 hours). Call cast_request_upload for a new one.',
         }[info.state] || '';
-        return ok(`${info.uploadId}: ${info.state}. ${next}`, data);
+        const tooLongForMusic = info.state === 'ready' && Number(info.durationSeconds) > musicMaxSeconds;
+        if (tooLongForMusic) data.too_long_for_music_video = true;
+        const music = tooLongForMusic
+          ? ` This track is ${Math.round(info.durationSeconds)} seconds, longer than the ${musicMaxSeconds} seconds a music video (music_space) accepts, so it cannot be used for one; ask the user for a shorter clip.`
+          : '';
+        return ok(`${info.uploadId}: ${info.state}. ${next}${music}`, data);
       },
     },
   ];

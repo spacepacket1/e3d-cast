@@ -25,6 +25,8 @@ function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now 
   const maxCredits = limits.maxCredits || 500;
   const dailyCredits = limits.dailyCredits || 1500;
   const maxWaitSeconds = limits.maxWaitSeconds || 60;
+  // claude.ai's connector timed out on tool calls of about 30 s, so hosted calls return well inside that.
+  const callBudgetSeconds = limits.callBudgetSeconds || 25;
   const rate = createLimiter(limits.perMinute || 60, 60 * 1000, now);
   const metadataUrl = `${issuer}/.well-known/oauth-protected-resource`;
 
@@ -54,7 +56,7 @@ function createMcpHttp({ store, issuer, apiBaseUrl, limits = {}, fetchImpl, now 
       write,
       key: auth.key,
       fetchImpl,
-      configOverrides: { baseUrl: apiBaseUrl, maxCredits, maxWaitSeconds, readOnly: false, downloadDir: '/nonexistent' },
+      configOverrides: { baseUrl: apiBaseUrl, maxCredits, maxWaitSeconds, callBudgetSeconds, readOnly: false, downloadDir: '/nonexistent' },
       hooks: {
         beforeSpend: (estimate) => {
           const spent = store.spentToday(auth.principal);

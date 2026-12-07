@@ -338,6 +338,7 @@ function createServer(config = {}) {
     const mcpLimits = {
       maxCredits: Number(getEnv('CAST_HOSTED_MCP_MAX_CREDITS', '500')),
       dailyCredits: Number(getEnv('CAST_HOSTED_MCP_DAILY_CREDITS', '1500')),
+      callBudgetSeconds: Number(getEnv('CAST_HOSTED_MCP_CALL_BUDGET_SEC', '25')),
     };
     oauth = createOAuth({ store: oauthStore, issuer, uiDir, verifyKey, limits: mcpLimits });
     mcpHttp = createMcpHttp({ store: oauthStore, issuer, apiBaseUrl: targetBaseUrl, limits: mcpLimits, uploadStore });

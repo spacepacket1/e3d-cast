@@ -31,6 +31,8 @@ function loadConfig(env = process.env) {
     timeoutMs: envInt(env, 'CAST_MCP_TIMEOUT_SEC', 60) * 1000,
     maxConcurrentSpends: envInt(env, 'CAST_MCP_MAX_CONCURRENT_SPENDS', 2),
     pollMs: envInt(env, 'CAST_MCP_POLL_MS', 4000),
+    // Most seconds one tool call may take before it returns (0: no limit). Waiting for a render stops early to stay inside it.
+    callBudgetSeconds: Number(env.CAST_MCP_CALL_BUDGET_SEC) || 0,
   };
 }
 
