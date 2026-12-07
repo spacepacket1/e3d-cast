@@ -1,5 +1,7 @@
 # e3d-cast
 
+[![mcptry](https://mcptry.com/badge/io.github.spacepacket1/e3d-cast)](https://mcptry.com/servers/io.github.spacepacket1/e3d-cast)
+
 The hosted service behind **[cast.e3d.ai](https://cast.e3d.ai)**: paste audio or a transcript, get a finished video, and pay per job by card or in E3D. This repo holds the web UI, the small Node server that serves it, the render-queue worker, and the deployment assets.
 
 Cast is one of FutCo's live products. Use it at [cast.e3d.ai](https://cast.e3d.ai); read this repo to see how it is put together.
