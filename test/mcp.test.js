@@ -32,7 +32,7 @@ async function startStub(overrides = {}) {
       };
       const authed = req.headers.authorization === `Bearer ${KEY}`;
       if (req.url === '/api/cast/capabilities') {
-        return send(200, { inputs: ['upload', 'url', 'transcript'], presets: ['short'], tiers: [{ id: 'starter', maxTranscriptChars: 20000, concurrency: 1, watermarked: false, retentionHours: 168, maxOutputDurationSeconds: 600 }], promptToPodcast: { cardOccasions: ['birthday'] } });
+        return send(200, { inputs: ['upload', 'url', 'transcript'], presets: ['short'], tiers: [{ id: 'starter', maxTranscriptChars: 20000, concurrency: 1, watermarked: false, retentionHours: 168, maxOutputDurationSeconds: 600 }], promptToPodcast: { cardOccasions: ['birthday'] }, ...(state.welcomeOffer ? { welcomeOffer: state.welcomeOffer } : {}) });
       }
       if (req.url.startsWith('/api/payments/credits/balance')) {
         return authed ? send(200, { credits: 1761 }) : send(404, { error: 'API key not found', code: 'KEY_NOT_FOUND' });
@@ -102,6 +102,21 @@ test('initialize negotiates protocol and tools/list exposes the tools with annot
   assert.strictEqual(list.result.tools.find((t) => t.name === 'cast_quote').annotations.readOnlyHint, true);
   assert.strictEqual((await h.rpc('nope')).error.code, -32601);
   await stub.close();
+});
+
+test('cast_capabilities advertises the free first video only when the offer is available', async () => {
+  const off = await startStub();
+  const hOff = harness(off, { CAST_CREDIT_KEY: '' });
+  assert.strictEqual((await hOff.call('cast_capabilities', {})).structuredContent.free_first_video, undefined);
+  await off.close();
+  const capped = await startStub({ welcomeOffer: { available: false, reason: 'cap_reached', credits: 150 } });
+  assert.strictEqual((await harness(capped, { CAST_CREDIT_KEY: '' }).call('cast_capabilities', {})).structuredContent.free_first_video, undefined);
+  await capped.close();
+  const on = await startStub({ welcomeOffer: { available: true, credits: 150 } });
+  const data = (await harness(on, { CAST_CREDIT_KEY: '' }).call('cast_capabilities', {})).structuredContent;
+  assert.strictEqual(data.free_first_video.available, true);
+  assert.strictEqual(data.free_first_video.credits, 150);
+  await on.close();
 });
 
 test('quote works without a credit key and never sends an Authorization header', async () => {

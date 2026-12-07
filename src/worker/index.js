@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 
 const TIER_CONFIG = {
   free: { retentionHours: 24, watermarked: true },
+  welcome: { retentionHours: 72, watermarked: true },
   starter: { retentionHours: 24 * 7, watermarked: false },
   pro: { retentionHours: 24 * 30, watermarked: false },
   studio: { retentionHours: 24 * 90, watermarked: false },

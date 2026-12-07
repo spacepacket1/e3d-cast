@@ -354,6 +354,14 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
             retention_hours: t.retentionHours,
           })),
         };
+        const welcome = caps.welcomeOffer;
+        if (welcome && welcome.available) {
+          data.free_first_video = {
+            available: true,
+            credits: welcome.credits,
+            note: 'New users can get one free watermarked short video with no signup at https://cast.e3d.ai (type a topic on the homepage). The key shown afterwards works in this connector.',
+          };
+        }
         return ok(JSON.stringify(data, null, 2), data);
       },
     },

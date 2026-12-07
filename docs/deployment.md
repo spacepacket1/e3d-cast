@@ -121,3 +121,24 @@ If the deployment regresses:
 6. Re-run `npm run smoke:deploy` and confirm `/api/cast/health`
 
 If the UI is bad but the API is healthy, the fastest rollback is usually to restore the previous repo release and reload only `cast-ui`.
+
+## Free first video (welcome grant)
+
+The homepage "Make your first video free" box mints a one-time, restricted credit key through the API
+(`POST /api/cast/welcome`, code in e3d-crypto `server/castWelcome.js`). It is **off** until the API service is configured:
+
+| Variable (API service, `spacepacket.service`) | Default | |
+|---|---|---|
+| `CAST_WELCOME_ENABLED` | off | `1` turns the offer on |
+| `CAST_TURNSTILE_SECRET` / `CAST_TURNSTILE_SITE_KEY` | none | Cloudflare Turnstile keys. Without the secret the endpoint refuses to grant anything. |
+| `CAST_WELCOME_CREDITS` | 150 | credits per grant (one short costs about 120) |
+| `CAST_WELCOME_DAILY_MAX` | 50 | global cap on grants in any rolling 24 h; the worst-case daily spend is this times the cost of one render |
+| `CAST_WELCOME_EXPIRY_DAYS` | 7 | how long the key works |
+| `CAST_WELCOME_PRESETS` | `transcript_short,short` | presets a welcome key may use |
+| `CAST_WELCOME_IP_HEADER` | `cf-connecting-ip` | header carrying the real client IP (falls back to `X-Real-IP`) |
+| `CAST_WELCOME_ALLOW_NO_CAPTCHA` | unset | `1` skips Turnstile for local development only; ignored when `NODE_ENV=production` |
+
+Welcome keys are pinned to a watermarked `welcome` tier: topic or short script input only, no publishing, IPFS, card
+email, revisions or webhooks. The worker (`src/worker/index.js`) renders that tier with the watermark. A log line
+`[cast-welcome] cap alert` appears at 80% of the daily cap. Claims are stored (hashed IP and cookie, no raw IPs or keys)
+in `<CAST_STORAGE_DIR>/welcome/claims.json`.

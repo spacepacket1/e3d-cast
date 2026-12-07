@@ -64,6 +64,43 @@
           <h1>Podcasts in.<br>Videos out.</h1>
           <p class="hero-lede">Turn a podcast, a transcript or a one-line idea into a captioned, publish-ready video. Pay by card with no wallet. Agents can pay in E3D.</p>
 
+          <section id="welcome-hero" class="welcome-hero" hidden aria-labelledby="welcome-title">
+            <h2 id="welcome-title">Make your first video free</h2>
+            <p class="small">Type a topic. We write the script, add voices and visuals, and render a short video in a few minutes. No signup, no card. The free video has a small <em>cast.e3d.ai</em> watermark.</p>
+            <form data-welcome-form class="welcome-form">
+              <label for="welcome-topic" class="visually-hidden">What should your video be about?</label>
+              <div class="welcome-row">
+                <input id="welcome-topic" data-welcome-topic type="text" maxlength="500" placeholder="What should your video be about?" autocomplete="off">
+                <button type="submit" class="button primary" data-welcome-submit>Make my video <span aria-hidden="true">→</span></button>
+              </div>
+              <div class="welcome-examples" aria-label="Example topics">
+                <span class="small">Try:</span>
+                <button type="button" class="chip" data-welcome-example>Why black holes glow</button>
+                <button type="button" class="chip" data-welcome-example>Three tips for a better morning</button>
+                <button type="button" class="chip" data-welcome-example>A tiny history of the bicycle</button>
+              </div>
+              <div data-welcome-captcha hidden class="welcome-captcha"></div>
+            </form>
+            <p class="welcome-progress" data-welcome-progress hidden role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> <span data-welcome-progress-text></span></p>
+            <p class="welcome-error" data-welcome-error hidden role="alert"></p>
+            <div data-welcome-capped hidden class="welcome-capped">
+              <p><strong>Today’s free videos are all claimed.</strong> Come back tomorrow, or start now with the Starter pack.</p>
+              <button type="button" class="button primary" data-welcome-buy>Buy Starter — $9</button>
+            </div>
+            <div data-welcome-result hidden class="welcome-result">
+              <video data-welcome-video controls playsinline preload="metadata"></video>
+              <div class="welcome-result-actions">
+                <a class="button ghost" data-welcome-download href="#" download>Download</a>
+                <button type="button" class="button primary" data-welcome-buy>Remove the watermark — buy credits</button>
+              </div>
+            </div>
+            <div data-welcome-key hidden class="welcome-key">
+              <p class="small"><strong>Your Cast key</strong> (saved in this browser; copy it to use Cast from Claude, ChatGPT or Cursor):</p>
+              <code data-welcome-key-text></code> <button type="button" class="button ghost small-btn" data-welcome-key-copy>Copy</button>
+              <p class="small">The free credits expire in 7 days.</p>
+            </div>
+          </section>
+
           <section id="hero-cta" class="hero-cta">
             <div class="hero-cta-copy">
               <p class="eyebrow">Start here</p>
@@ -444,6 +481,7 @@ curl -s https://cast.e3d.ai/api/cast/jobs/&lt;jobId&gt;/artifacts \
 
     <script src="/app.js?v=10"></script>
     <script src="/session.js?v=1"></script>
+    <script src="/welcome.js?v=1"></script>
     <script src="/consent.js"></script>
     <script>
       // Sample clips: autoplay a small muted preview loop while on screen.
