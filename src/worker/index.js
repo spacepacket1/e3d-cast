@@ -131,6 +131,7 @@ async function buildWorkerManifest(job, config) {
       brandEndCard: job.options && job.options.brandEndCard === false ? false : true,
       archiveToIpfs: !!(job.options && job.options.archiveToIpfs),
       transcriptionEngine: (job.options && job.options.transcriptionEngine === 'local') ? 'local' : 'assemblyai',
+      direction: (job.options && job.options.direction && typeof job.options.direction === 'string') ? job.options.direction.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 500) : undefined,
       backdrop: (job.options && ['nasa', 'stock', 'auto'].includes(job.options.backdrop)) ? job.options.backdrop : 'auto',
     },
     brandKit: {

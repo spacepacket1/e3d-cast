@@ -43,6 +43,10 @@ function validateRequest(args, ctx = {}) {
   if (preset === 'music_space' && kind !== 'url' && kind !== 'audio_file') throw fail('music_space needs kind "url" (a link to an mp3/audio file) or kind "audio_file" (a local file path, local MCP server only)');
   if (kind === 'audio_file' && ctx.hosted) throw fail('kind "audio_file" reads a file from this machine, so it only works with the local MCP server. With the hosted server, host the audio at a public https URL and use kind "url".');
   if (args.backdrop !== undefined && !BACKDROPS.includes(args.backdrop)) throw fail(`backdrop must be one of: ${BACKDROPS.join(', ')}`);
+  if (args.direction !== undefined) {
+    if (typeof args.direction !== 'string' || args.direction.length > 500) throw fail('direction must be text of at most 500 characters');
+    if (preset !== 'music_space' && args.direction.trim()) throw fail('direction only applies to preset music_space');
+  }
   if (preset === 'music_space' && args.backdrop !== undefined) throw fail('backdrop does not apply to music_space (it always flies through the NASA images)');
   const tier = args.tier || 'starter';
   if (!TIERS.includes(tier)) throw fail(`tier must be one of: ${TIERS.join(', ')}`);
@@ -67,6 +71,7 @@ function validateRequest(args, ctx = {}) {
 function baseOptions(args, extra = {}) {
   const options = { subtitleStyle: args.subtitle_style || 'bold_mobile', ...extra };
   if (args.backdrop) options.backdrop = args.backdrop;
+  if (typeof args.direction === 'string' && args.direction.trim()) options.direction = args.direction.trim();
   return options;
 }
 
@@ -180,6 +185,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
+    direction: { type: 'string', maxLength: 500, description: 'Only for preset music_space: tell the music video how to behave, in plain words, e.g. "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan (order and length of nebulae, wormholes and black holes, camera energy, warm or cool colours). It can only steer those things, nothing else, and without it you get the default journey.' },
     backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
     preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 60 s for now, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },

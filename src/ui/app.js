@@ -219,6 +219,7 @@
       transcriptionEngine: 'assemblyai',
       audioSource: 'upload',
       audioStyle: 'transcript',
+      musicDirection: '',
       backdrop: 'auto',
       hostVoiceGender: 'male',
       guestVoiceGender: 'female',
@@ -267,6 +268,7 @@
       transcriptionEngine: state.transcriptionEngine,
       audioSource: state.audioSource,
       audioStyle: state.audioStyle,
+      musicDirection: state.musicDirection,
       backdrop: state.backdrop,
       hostVoiceGender: state.hostVoiceGender,
       guestVoiceGender: state.guestVoiceGender,
@@ -355,6 +357,7 @@
       subtitleStyle: state.subtitleStyle,
       transcriptionEngine: state.mode === 'audio' ? state.transcriptionEngine : 'assemblyai',
       backdrop: ['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto',
+      direction: (state.mode === 'audio' && state.audioStyle === 'music' && String(state.musicDirection || '').trim()) ? String(state.musicDirection).trim().slice(0, 500) : undefined,
       brandEndCard: state.brandEndCard,
       archiveToIpfs: state.archiveToIpfs,
       // Only meaningful for genuine Transcript-mode submissions -- the worker
@@ -796,8 +799,17 @@
         </div>
         <div class="small">${uploadStatusText}</div>
       `}
-      ${musicStyle ? '' : transcriptionEngineBlock()}
+      ${musicStyle ? '<div class="section-block"><p class="section-title">Direction (optional)</p><textarea id="music-direction" class="text-input" rows="3" maxlength="500" placeholder="e.g. calm and slow, warm colours, two black holes late in the song, only a short time inside each"></textarea><div class="small">Plain words about pacing and look. It can steer the order and length of nebulae, wormholes and black holes, camera energy, and warm or cool colours. Leave blank for the default journey.</div></div>' : transcriptionEngineBlock()}
     `;
+    const directionBox = document.querySelector('#music-direction');
+    if (directionBox) {
+      directionBox.value = state.musicDirection || '';
+      directionBox.addEventListener('input', (event) => {
+        state.musicDirection = event.target.value.slice(0, 500);
+        state.quote = null;
+        persistState();
+      });
+    }
     if (!musicStyle) wireTranscriptionEngineBlock();
     document.querySelectorAll('input[name="audio-style"]').forEach((input) => {
       input.addEventListener('change', (event) => {

@@ -342,3 +342,14 @@ test('backdrop is passed through for transcript videos and rejected for music_sp
   assert.match(textOf(await h.call('cast_quote', { kind: 'url', url: 'https://e.com/a.mp3', preset: 'music_space', backdrop: 'nasa' })), /does not apply to music_space/);
   await stub.close();
 });
+
+test('direction steers a music video: sent as options.direction, music_space only, 500 characters', async () => {
+  const stub = await startStub({ estimate: 350 });
+  const h = harness(stub);
+  const ok = await h.call('cast_create_video', { kind: 'url', url: 'https://example.com/t.mp3', preset: 'music_space', direction: '  calm, warm, two black holes late  ', max_credits: 400 });
+  assert.ok(!ok.isError, textOf(ok));
+  assert.strictEqual(stub.calls.find((c) => c.url === '/api/cast/jobs').body.options.direction, 'calm, warm, two black holes late');
+  assert.match(textOf(await h.call('cast_quote', { kind: 'url', url: 'https://example.com/t.mp3', preset: 'music_space', direction: 'x'.repeat(501) })), /500 characters/);
+  assert.match(textOf(await h.call('cast_quote', { kind: 'transcript', transcript: 'Host: hi', direction: 'more galaxies' })), /only applies to preset music_space/);
+  await stub.close();
+});

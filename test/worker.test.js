@@ -175,3 +175,14 @@ test('a worker limited to music_space ignores other presets, and the default wor
   assert.deepStrictEqual(peek({ onlyPresets: null, excludePresets: ['music_space'] }), ['cast_job_a1']);
   assert.deepStrictEqual(peek({ onlyPresets: null, excludePresets: [] }), ['cast_job_a1', 'cast_job_b2']);
 });
+
+test('buildWorkerManifest passes a cleaned, length-limited direction for music videos only as text', async () => {
+  const job = { jobId: 'cast_job_direction_test', inputKind: 'transcript', outputPreset: 'music_space', tier: 'starter', options: { transcriptText: 'x', direction: '  calm\u0000 and warm ' + 'x'.repeat(900) } };
+  const m = await buildWorkerManifest(job, { storageDir: '/tmp/x' });
+  assert.strictEqual(typeof m.options.direction, 'string');
+  assert.ok(m.options.direction.length <= 500);
+  assert.ok(!m.options.direction.includes('\u0000'));
+  assert.ok(m.options.direction.startsWith('calm  and warm'));
+  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', direction: { a: 1 } } }, { storageDir: '/tmp/x' })).options.direction, undefined);
+  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x' } }, { storageDir: '/tmp/x' })).options.direction, undefined);
+});

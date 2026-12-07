@@ -123,6 +123,10 @@ Anything that spends money is bounded, and the server never publishes or emails 
 
 Give it the audio with `kind: "url"` (a public link) or, on the local stdio server only, `kind: "audio_file"` with `path` (an mp3, m4a, wav or mp4 on your machine, up to 80 MB; Cast uploads it for you after the quote is accepted). The hosted server cannot read your files, so use a URL there.
 
+### Directing the music video
+
+`direction` (music_space only, up to 500 characters) tells the video how to behave in plain words, for example "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan: the order and relative length of nebulae, wormholes and black holes, camera energy, and warm or cool colours. It can steer only those things, and it never changes the price. Without `direction` you get the default journey.
+
 ## backdrop
 
 Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "auto"` (default: AI-picked stock footage, but lines about space get NASA/ESA/CSA Hubble and Webb images), `"stock"` (stock footage only) or `"nasa"` (Hubble and Webb images for every line). `music_space` always uses the NASA images and rejects `backdrop`.
