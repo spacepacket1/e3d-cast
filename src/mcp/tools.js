@@ -11,7 +11,7 @@ const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'deve
 const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video', 'music_space'];
 const TIERS = ['free', 'starter', 'pro', 'studio'];
 const KINDS = ['prompt', 'card', 'transcript', 'url', 'audio_file'];
-const BACKDROPS = ['stock', 'nasa'];
+const BACKDROPS = ['auto', 'stock', 'nasa'];
 const MAX_AUDIO_FILE_BYTES = 80 * 1024 * 1024;
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
 const OCCASIONS = ['birthday', 'congratulations', 'custom'];
@@ -180,7 +180,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
-    backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). stock (default): AI-picked stock video clips. nasa: slow zooms over NASA/ESA/CSA Hubble and Webb images. Not used by music_space.' },
+    backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
     preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 60 s for now, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },

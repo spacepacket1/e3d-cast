@@ -125,4 +125,4 @@ Give it the audio with `kind: "url"` (a public link) or, on the local stdio serv
 
 ## backdrop
 
-Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "stock"` (default, AI-picked stock footage) or `backdrop: "nasa"` (slow zooms over NASA/ESA/CSA Hubble and Webb images, no stock-footage keys needed). `music_space` always uses the NASA images and rejects `backdrop`.
+Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "auto"` (default: AI-picked stock footage, but lines about space get NASA/ESA/CSA Hubble and Webb images), `"stock"` (stock footage only) or `"nasa"` (Hubble and Webb images for every line). `music_space` always uses the NASA images and rejects `backdrop`.

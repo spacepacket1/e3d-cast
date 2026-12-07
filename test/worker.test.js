@@ -154,10 +154,11 @@ console.log(JSON.stringify({ event: 'job.completed', jobId: manifest.jobId, stat
   );
 });
 
-test('buildWorkerManifest forwards the backdrop option (nasa or stock)', async () => {
+test('buildWorkerManifest forwards the backdrop option (auto is the default)', async () => {
   const job = { jobId: 'cast_job_backdrop_test', inputKind: 'transcript', outputPreset: 'transcript_short', tier: 'starter', options: { transcriptText: 'Host: Hi.', backdrop: 'nasa' } };
   assert.strictEqual((await buildWorkerManifest(job, { storageDir: '/tmp/x' })).options.backdrop, 'nasa');
-  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', backdrop: 'weird' } }, { storageDir: '/tmp/x' })).options.backdrop, 'stock');
+  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', backdrop: 'weird' } }, { storageDir: '/tmp/x' })).options.backdrop, 'auto');
+  assert.strictEqual((await buildWorkerManifest({ ...job, options: { transcriptText: 'x', backdrop: 'stock' } }, { storageDir: '/tmp/x' })).options.backdrop, 'stock');
 });
 
 test('a worker limited to music_space ignores other presets, and the default worker can exclude music_space', async () => {

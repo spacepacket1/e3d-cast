@@ -219,7 +219,7 @@
       transcriptionEngine: 'assemblyai',
       audioSource: 'upload',
       audioStyle: 'transcript',
-      backdrop: 'stock',
+      backdrop: 'auto',
       hostVoiceGender: 'male',
       guestVoiceGender: 'female',
       promptTopic: 'Interview a time traveller about wormhole physics',
@@ -354,7 +354,7 @@
       dryRun: false,
       subtitleStyle: state.subtitleStyle,
       transcriptionEngine: state.mode === 'audio' ? state.transcriptionEngine : 'assemblyai',
-      backdrop: state.backdrop === 'nasa' ? 'nasa' : 'stock',
+      backdrop: ['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto',
       brandEndCard: state.brandEndCard,
       archiveToIpfs: state.archiveToIpfs,
       // Only meaningful for genuine Transcript-mode submissions -- the worker
@@ -963,17 +963,21 @@
     const hidden = state.mode === 'audio' && state.audioStyle === 'music';
     els.backdropPanel.hidden = hidden;
     if (hidden) { els.backdropPanel.innerHTML = ''; return; }
-    const nasa = state.backdrop === 'nasa';
+    const mode = ['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto';
     els.backdropPanel.innerHTML = `
       <div class="section-block">
         <p class="section-title">Background visuals</p>
         <label class="toggle-row">
-          <input type="radio" name="backdrop" value="stock" ${nasa ? '' : 'checked'}>
-          Stock footage — AI picks matching video clips for each line
+          <input type="radio" name="backdrop" value="auto" ${mode === 'auto' ? 'checked' : ''}>
+          Automatic — stock footage matched to each line, with Hubble and Webb images wherever the script is about space
         </label>
         <label class="toggle-row">
-          <input type="radio" name="backdrop" value="nasa" ${nasa ? 'checked' : ''}>
-          Space — slow zooms over NASA, ESA and CSA Hubble and Webb images
+          <input type="radio" name="backdrop" value="stock" ${mode === 'stock' ? 'checked' : ''}>
+          Stock footage only
+        </label>
+        <label class="toggle-row">
+          <input type="radio" name="backdrop" value="nasa" ${mode === 'nasa' ? 'checked' : ''}>
+          Space images only — slow zooms over NASA, ESA and CSA Hubble and Webb images for every line
         </label>
       </div>
     `;
