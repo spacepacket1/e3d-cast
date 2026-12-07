@@ -55,6 +55,9 @@ async function startStub(overrides = {}) {
         }
         return send(200, VIDEO, { 'content-type': 'video/mp4' });
       }
+      if (req.url === '/ui-api/uploads' && req.method === 'POST') {
+        return send(201, { uploadId: 'cast_upload_' + 'a'.repeat(16 + calls.filter((c) => c.url === '/ui-api/uploads').length), fileName: entry.body.fileName, sizeBytes: Buffer.from(entry.body.dataBase64, 'base64').length });
+      }
       if (req.url === '/redirect') return send(302, '', { location: 'http://evil.example/steal' });
       return send(404, { error: 'not found' });
     });
@@ -292,5 +295,50 @@ test('stdio smoke: a real child process speaks newline-delimited JSON-RPC', asyn
   assert.ok(lines.every((m) => m.jsonrpc === '2.0'), 'stdout carries only protocol messages');
   assert.ok(!stderr.includes(KEY), 'the key never appears in logs');
   assert.match(stderr, /credit key set/);
+  await stub.close();
+});
+
+test('music video from a local audio file: uploads, then creates a music_space job', async () => {
+  const stub = await startStub({ estimate: 350 });
+  const h = harness(stub);
+  const file = path.join(h.downloadDir, 'track.mp3');
+  fs.writeFileSync(file, Buffer.from('fake mp3 bytes'));
+  const quote = await h.call('cast_quote', { kind: 'audio_file', path: file, preset: 'music_space' });
+  assert.ok(!quote.isError, textOf(quote));
+  assert.ok(!stub.calls.some((c) => c.url === '/ui-api/uploads'), 'a quote must not upload');
+  const result = await h.call('cast_create_video', { kind: 'audio_file', path: file, preset: 'music_space', max_credits: 400 });
+  assert.ok(!result.isError, textOf(result));
+  const up = stub.calls.find((c) => c.url === '/ui-api/uploads');
+  assert.strictEqual(up.body.fileName, 'track.mp3');
+  assert.strictEqual(up.body.contentType, 'audio/mpeg');
+  const submit = stub.calls.find((c) => c.url === '/api/cast/jobs');
+  assert.strictEqual(submit.body.preset, 'music_space');
+  assert.strictEqual(submit.body.input.kind, 'upload');
+  assert.match(submit.body.input.uploadId, /^cast_upload_[a-zA-Z0-9_-]+$/);
+  await stub.close();
+});
+
+test('audio_file is refused with a helpful error for a bad path, a bad type, or the hosted server', async () => {
+  const stub = await startStub();
+  const h = harness(stub);
+  const missing = await h.call('cast_quote', { kind: 'audio_file', path: '/no/such/file.mp3', preset: 'music_space' });
+  assert.match(textOf(missing), /not found/);
+  const bad = path.join(h.downloadDir, 'notes.txt');
+  fs.writeFileSync(bad, 'x');
+  assert.match(textOf(await h.call('cast_quote', { kind: 'audio_file', path: bad })), /unsupported audio type/);
+  const { buildQuote } = require('../src/mcp/tools');
+  assert.throws(() => buildQuote({ kind: 'audio_file', path: bad }, { hosted: true }), /local MCP server/);
+  assert.ok(!stub.calls.some((c) => c.url === '/ui-api/uploads'));
+  await stub.close();
+});
+
+test('backdrop is passed through for transcript videos and rejected for music_space or bad values', async () => {
+  const stub = await startStub();
+  const h = harness(stub);
+  const ok = await h.call('cast_create_video', { kind: 'transcript', transcript: 'Host: hi\nGuest: hello', backdrop: 'nasa', max_credits: 300 });
+  assert.ok(!ok.isError, textOf(ok));
+  assert.strictEqual(stub.calls.find((c) => c.url === '/api/cast/jobs').body.options.backdrop, 'nasa');
+  assert.match(textOf(await h.call('cast_quote', { kind: 'transcript', transcript: 'x', backdrop: 'disco' })), /backdrop must be one of/);
+  assert.match(textOf(await h.call('cast_quote', { kind: 'url', url: 'https://e.com/a.mp3', preset: 'music_space', backdrop: 'nasa' })), /does not apply to music_space/);
   await stub.close();
 });

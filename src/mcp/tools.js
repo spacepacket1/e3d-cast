@@ -10,7 +10,10 @@ const { CastApiError, redact } = require('./client');
 const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'developer_demo', 'news_brief', 'minimal_subtitles'];
 const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video', 'music_space'];
 const TIERS = ['free', 'starter', 'pro', 'studio'];
-const KINDS = ['prompt', 'card', 'transcript', 'url'];
+const KINDS = ['prompt', 'card', 'transcript', 'url', 'audio_file'];
+const BACKDROPS = ['stock', 'nasa'];
+const MAX_AUDIO_FILE_BYTES = 80 * 1024 * 1024;
+const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
 const OCCASIONS = ['birthday', 'congratulations', 'custom'];
 const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
 const JOB_ID = /^cast_job_[0-9a-f]{8,64}$/;
@@ -29,15 +32,18 @@ function fail(message) {
 // ---- request building ---------------------------------------------------
 
 function defaultPreset(kind) {
-  return kind === 'url' ? 'short' : 'transcript_short';
+  return (kind === 'url' || kind === 'audio_file') ? 'short' : 'transcript_short';
 }
 
-function validateRequest(args) {
+function validateRequest(args, ctx = {}) {
   const kind = args.kind;
   if (!KINDS.includes(kind)) throw fail(`kind must be one of: ${KINDS.join(', ')}`);
   const preset = args.preset || defaultPreset(kind);
   if (!PRESETS.includes(preset)) throw fail(`preset must be one of: ${PRESETS.join(', ')}`);
-  if (preset === 'music_space' && kind !== 'url') throw fail('music_space needs kind "url" (a link to an mp3/audio file)');
+  if (preset === 'music_space' && kind !== 'url' && kind !== 'audio_file') throw fail('music_space needs kind "url" (a link to an mp3/audio file) or kind "audio_file" (a local file path, local MCP server only)');
+  if (kind === 'audio_file' && ctx.hosted) throw fail('kind "audio_file" reads a file from this machine, so it only works with the local MCP server. With the hosted server, host the audio at a public https URL and use kind "url".');
+  if (args.backdrop !== undefined && !BACKDROPS.includes(args.backdrop)) throw fail(`backdrop must be one of: ${BACKDROPS.join(', ')}`);
+  if (preset === 'music_space' && args.backdrop !== undefined) throw fail('backdrop does not apply to music_space (it always flies through the NASA images)');
   const tier = args.tier || 'starter';
   if (!TIERS.includes(tier)) throw fail(`tier must be one of: ${TIERS.join(', ')}`);
   if (args.subtitle_style !== undefined && !SUBTITLE_STYLES.includes(args.subtitle_style)) {
@@ -46,7 +52,7 @@ function validateRequest(args) {
   if (args.occasion !== undefined && !OCCASIONS.includes(args.occasion)) {
     throw fail(`occasion must be one of: ${OCCASIONS.join(', ')}`);
   }
-  const need = { prompt: 'topic', card: 'topic', transcript: 'transcript', url: 'url' }[kind];
+  const need = { prompt: 'topic', card: 'topic', transcript: 'transcript', url: 'url', audio_file: 'path' }[kind];
   const value = args[need];
   if (typeof value !== 'string' || !value.trim()) throw fail(`${need} is required when kind is "${kind}"`);
   if (value.length > 200000) throw fail(`${need} is too long`);
@@ -60,11 +66,27 @@ function validateRequest(args) {
 
 function baseOptions(args, extra = {}) {
   const options = { subtitleStyle: args.subtitle_style || 'bold_mobile', ...extra };
+  if (args.backdrop) options.backdrop = args.backdrop;
   return options;
 }
 
-function buildQuote(args) {
-  const { kind, preset, tier, value } = validateRequest(args);
+function readAudioFile(filePath) {
+  let stat;
+  try { stat = fs.statSync(filePath); } catch (_error) { throw fail(`audio file not found: ${filePath}`); }
+  if (!stat.isFile()) throw fail(`not a file: ${filePath}`);
+  const ext = path.extname(filePath).toLowerCase();
+  if (!AUDIO_TYPES[ext]) throw fail(`unsupported audio type "${ext}". Use one of: ${Object.keys(AUDIO_TYPES).join(' ')}`);
+  if (stat.size > MAX_AUDIO_FILE_BYTES) throw fail(`audio file is ${Math.round(stat.size / 1048576)} MB; the limit is ${MAX_AUDIO_FILE_BYTES / 1048576} MB`);
+  return { ext, size: stat.size, contentType: AUDIO_TYPES[ext] };
+}
+
+function buildQuote(args, ctx = {}) {
+  const { kind, preset, tier, value } = validateRequest(args, ctx);
+  if (kind === 'audio_file') {
+    const file = readAudioFile(value);
+    // a quote never uploads anything; the id only has to be well-formed
+    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: 'cast_upload_quote', sizeBytes: file.size }, preset, tier, options: baseOptions(args) } };
+  }
   if (kind === 'prompt' || kind === 'card') {
     const body = { preset, tier, options: baseOptions(args), topic: value };
     if (kind === 'card') body.cardOccasion = args.occasion || 'birthday';
@@ -74,8 +96,8 @@ function buildQuote(args) {
   return { path: '/api/cast/jobs/quote', body: { input, preset, tier, options: baseOptions(args) } };
 }
 
-function buildSubmit(args) {
-  const { kind, preset, tier, value } = validateRequest(args);
+function buildSubmit(args, ctx = {}) {
+  const { kind, preset, tier, value } = validateRequest(args, ctx);
   const options = baseOptions(args, {
     dryRun: args.dry_run === true,
     brandEndCard: args.end_card !== false,
@@ -97,6 +119,10 @@ function buildSubmit(args) {
     return { path: '/api/cast/jobs', body: { input: { kind: 'transcript', text: value }, preset, tier, options } };
   }
   options.transcriptionEngine = 'assemblyai';
+  if (kind === 'audio_file') {
+    if (!ctx.upload) throw fail('internal: audio_file was not uploaded');
+    return { path: '/api/cast/jobs', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options } };
+  }
   return { path: '/api/cast/jobs', body: { input: { kind: 'url', url: value }, preset, tier, options } };
 }
 
@@ -107,7 +133,7 @@ function idempotencyKey(args, built) {
   }
   // Identical requests inside the same 10-minute window dedupe, so a retried tool call never double-spends.
   const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
-  const digest = crypto.createHash('sha256').update(JSON.stringify([built.path, built.body, bucket])).digest('hex').slice(0, 24);
+  const digest = crypto.createHash('sha256').update(JSON.stringify([built.path, built.keyBody || built.body, bucket])).digest('hex').slice(0, 24);
   return `mcp-${digest}`;
 }
 
@@ -137,13 +163,26 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
   const downloadDir = config.downloadDir;
   const maxWait = config.maxWaitSeconds || 120;
 
+  async function uploadAudioFile(filePath) {
+    const file = readAudioFile(filePath);
+    const data = fs.readFileSync(filePath).toString('base64');
+    const up = await client.json('/ui-api/uploads', {
+      method: 'POST',
+      body: { fileName: path.basename(filePath), contentType: file.contentType, dataBase64: data },
+    });
+    if (!up || !up.uploadId) throw fail('Cast did not accept the audio upload. Nothing was spent.');
+    return { uploadId: up.uploadId, sizeBytes: up.sizeBytes, digest: crypto.createHash('sha256').update(data).digest('hex') };
+  }
+
   const requestProps = {
-    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file.' },
+    kind: { type: 'string', enum: KINDS, description: 'What you are giving Cast. "prompt": a one-line topic, Cast writes the script. "card": same, as a greeting card. "transcript": your own script text. "url": a public link to an audio file. "audio_file": an audio file on this machine (local MCP server only).' },
     topic: { type: 'string', description: 'For kind "prompt" or "card": what the video is about, in one or two sentences.' },
     transcript: { type: 'string', description: 'For kind "transcript": the script, ideally as "Host: ...\\nGuest: ..." lines.' },
     url: { type: 'string', description: 'For kind "url": public https link to the source audio.' },
+    path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
+    backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). stock (default): AI-picked stock video clips. nasa: slow zooms over NASA/ESA/CSA Hubble and Webb images. Not used by music_space.' },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
-    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music-synced space journey (kind url only, tracks up to 5 min). Default transcript_short (prompt/card/transcript) or short (url).' },
+    preset: { type: 'string', enum: PRESETS, description: 'Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url or audio_file, tracks up to 5 min, no transcription). Default transcript_short (prompt/card/transcript) or short (url).' },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
     subtitle_style: { type: 'string', enum: SUBTITLE_STYLES, description: 'Caption style. Default bold_mobile.' },
   };
@@ -159,6 +198,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         const data = {
           inputs: caps.inputs,
           presets: caps.presets,
+          backdrops: caps.backdrops,
           caption_styles: SUBTITLE_STYLES,
           card_occasions: caps.promptToPodcast && caps.promptToPodcast.cardOccasions,
           tiers: (caps.tiers || []).map((t) => ({
@@ -195,7 +235,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler(args) {
-        const built = buildQuote(args);
+        const built = buildQuote(args, { hosted: !!hosted });
         const quote = await client.json(built.path, { method: 'POST', body: built.body });
         const credits = quote.estimatedCredits;
         const text = `Estimated cost: ${credits} credits${quote.note ? `. ${quote.note}` : ''}`;
@@ -230,7 +270,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
         if (!Number.isInteger(max) || max < 1) throw fail('max_credits is required: the most credits you are willing to spend, as a whole number');
         if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
 
-        const quoteReq = buildQuote(args);
+        const quoteReq = buildQuote(args, { hosted: !!hosted });
         const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
         const estimate = Number(quote.estimatedCredits);
         if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
@@ -240,7 +280,11 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
 
         if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
 
-        const built = buildSubmit(args);
+        const ctx = { hosted: !!hosted };
+        if (args.kind === 'audio_file') ctx.upload = await uploadAudioFile(String(args.path).trim());
+        const built = buildSubmit(args, ctx);
+        // a retry re-uploads and gets a new upload id; key the de-duplication on the file's content instead
+        if (ctx.upload) built.keyBody = { ...built.body, input: { kind: 'upload', sha256: ctx.upload.digest } };
         const key = idempotencyKey(args, built);
         const job = await client.json(built.path, {
           method: 'POST',

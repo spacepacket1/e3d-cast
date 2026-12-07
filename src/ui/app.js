@@ -59,6 +59,7 @@
     { id: 'youtube', title: 'YouTube video', aspect: '16:9', copy: 'Longer-form widescreen package with metadata and thumbnail.' },
     { id: 'transcript_video', title: 'Transcript video', aspect: '16:9', copy: 'Narrated or caption-led transcript packaging for desktop video.' },
     { id: 'transcript_short', title: 'Transcript short', aspect: '9:16', copy: 'Fast transcript-to-short flow with six style templates.' },
+    { id: 'music_space', title: 'Music video', aspect: '16:9', copy: 'Space journey synced to a music track.' },
   ];
   const styles = [
     { id: 'clean_podcast', title: 'Clean podcast' },
@@ -151,6 +152,7 @@
     advancedOptions: document.querySelector('#advanced-options'),
     inputModeTabs: document.querySelector('#input-mode-tabs'),
     inputModePanel: document.querySelector('#input-mode-panel'),
+    backdropPanel: document.querySelector('#backdrop-panel'),
     presetGrid: document.querySelector('#preset-grid'),
     styleGrid: document.querySelector('#style-grid'),
     titleInput: document.querySelector('#title-input'),
@@ -216,6 +218,8 @@
       uploadProgress: 0,
       transcriptionEngine: 'assemblyai',
       audioSource: 'upload',
+      audioStyle: 'transcript',
+      backdrop: 'stock',
       hostVoiceGender: 'male',
       guestVoiceGender: 'female',
       promptTopic: 'Interview a time traveller about wormhole physics',
@@ -262,6 +266,8 @@
       sourceUrl: state.sourceUrl,
       transcriptionEngine: state.transcriptionEngine,
       audioSource: state.audioSource,
+      audioStyle: state.audioStyle,
+      backdrop: state.backdrop,
       hostVoiceGender: state.hostVoiceGender,
       guestVoiceGender: state.guestVoiceGender,
       promptTopic: state.promptTopic,
@@ -348,6 +354,7 @@
       dryRun: false,
       subtitleStyle: state.subtitleStyle,
       transcriptionEngine: state.mode === 'audio' ? state.transcriptionEngine : 'assemblyai',
+      backdrop: state.backdrop === 'nasa' ? 'nasa' : 'stock',
       brandEndCard: state.brandEndCard,
       archiveToIpfs: state.archiveToIpfs,
       // Only meaningful for genuine Transcript-mode submissions -- the worker
@@ -529,8 +536,18 @@
     els.tokenBalances.innerHTML = `E3D&nbsp;<strong>${fmt(tb.e3d)}</strong>&ensp;·&ensp;Base wE3D&nbsp;<strong>${fmt(tb.we3d)}</strong>`;
   }
 
+  // Audio mode's "Music video" style is its own preset (music_space); every other
+  // combination must never carry that preset along.
+  function syncMusicPreset() {
+    if (state.mode === 'audio' && state.audioStyle === 'music') {
+      state.preset = 'music_space';
+    } else if (state.preset === 'music_space') {
+      state.preset = state.mode === 'audio' ? 'youtube' : (MODE_DEFAULTS[state.mode] || MODE_DEFAULTS.transcript).preset;
+    }
+  }
+
   function applyWorkspaceModeDefaults() {
-    if (state.workspaceMode !== 'basic') return;
+    if (state.workspaceMode !== 'basic') { syncMusicPreset(); return; }
     // Preset comes from MODE_DEFAULTS[state.mode], not a single hardcoded
     // value -- a fixed "always youtube" default (the old behavior) forced
     // every Basic-mode job, including a one-line AI Prompt or a short Video
@@ -538,6 +555,7 @@
     // tab was actually selected.
     const modeDefaults = MODE_DEFAULTS[state.mode] || MODE_DEFAULTS.transcript;
     Object.assign(state, BASIC_MODE_DEFAULTS, { preset: modeDefaults.preset });
+    syncMusicPreset();
   }
 
   function renderWorkspaceMode() {
@@ -744,8 +762,20 @@
       ? `Upload failed: ${state.uploadError}`
       : state.upload
         ? `Registered ${state.upload.fileName} (${formatBytes(state.upload.sizeBytes)}) as ${state.upload.uploadId}`
-        : 'No upload registered yet. Supports m4a, mp3, wav, and mp4 — submitting a paid job runs real diarization + transcription and returns a captions/transcript artifact.';
+        : (state.audioStyle === 'music' ? 'No upload registered yet. Supports mp3, m4a, wav up to 5 minutes — the video is rendered from the music itself.' : 'No upload registered yet. Supports m4a, mp3, wav, and mp4 — submitting a paid job runs real diarization + transcription and returns a captions/transcript artifact.');
+    const musicStyle = state.audioStyle === 'music';
     els.inputModePanel.innerHTML = `
+      <div class="section-block">
+        <p class="section-title">What should Cast make?</p>
+        <label class="toggle-row">
+          <input type="radio" name="audio-style" value="transcript" ${musicStyle ? '' : 'checked'}>
+          Transcript video — transcribes the audio and cuts captions over background visuals
+        </label>
+        <label class="toggle-row">
+          <input type="radio" name="audio-style" value="music" ${musicStyle ? 'checked' : ''}>
+          Music video — a flight through Hubble and Webb nebulae, wormholes and a black hole, synced to your track (up to 5 minutes, no transcription)
+        </label>
+      </div>
       <div class="toggle-row">
         <label><input type="radio" name="audio-source" value="upload" ${state.audioSource === 'upload' ? 'checked' : ''}> Upload a file</label>
         <label><input type="radio" name="audio-source" value="url" ${state.audioSource === 'url' ? 'checked' : ''}> Paste a URL</label>
@@ -766,9 +796,18 @@
         </div>
         <div class="small">${uploadStatusText}</div>
       `}
-      ${transcriptionEngineBlock()}
+      ${musicStyle ? '' : transcriptionEngineBlock()}
     `;
-    wireTranscriptionEngineBlock();
+    if (!musicStyle) wireTranscriptionEngineBlock();
+    document.querySelectorAll('input[name="audio-style"]').forEach((input) => {
+      input.addEventListener('change', (event) => {
+        state.audioStyle = event.target.value;
+        state.quote = null;
+        syncMusicPreset();
+        persistState();
+        render();
+      });
+    });
     document.querySelectorAll('input[name="audio-source"]').forEach((input) => {
       input.addEventListener('change', (event) => {
         state.audioSource = event.target.value;
@@ -918,8 +957,37 @@
     return { topic: state.promptTopic.trim() };
   }
 
+  // Background visuals for every transcript-style video (not used by the music video,
+  // which always flies through the NASA images).
+  function renderBackdropPanel() {
+    const hidden = state.mode === 'audio' && state.audioStyle === 'music';
+    els.backdropPanel.hidden = hidden;
+    if (hidden) { els.backdropPanel.innerHTML = ''; return; }
+    const nasa = state.backdrop === 'nasa';
+    els.backdropPanel.innerHTML = `
+      <div class="section-block">
+        <p class="section-title">Background visuals</p>
+        <label class="toggle-row">
+          <input type="radio" name="backdrop" value="stock" ${nasa ? '' : 'checked'}>
+          Stock footage — AI picks matching video clips for each line
+        </label>
+        <label class="toggle-row">
+          <input type="radio" name="backdrop" value="nasa" ${nasa ? 'checked' : ''}>
+          Space — slow zooms over NASA, ESA and CSA Hubble and Webb images
+        </label>
+      </div>
+    `;
+    els.backdropPanel.querySelectorAll('input[name="backdrop"]').forEach((input) => {
+      input.addEventListener('change', (event) => {
+        state.backdrop = event.target.value;
+        state.quote = null;
+        persistState();
+      });
+    });
+  }
+
   function renderPresetGrid() {
-    els.presetGrid.innerHTML = presets.map((preset) => `
+    els.presetGrid.innerHTML = presets.filter((preset) => preset.id !== 'music_space').map((preset) => `
       <button class="preset-card ${preset.id === state.preset ? 'active' : ''}" data-preset="${preset.id}">
         <strong>${preset.title}</strong>
         <p>${preset.copy}</p>
@@ -2275,6 +2343,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     renderWorkspaceMode();
     renderModeTabs();
     renderInputPanel();
+    renderBackdropPanel();
     renderPresetGrid();
     renderStyleGrid();
     renderStatus();

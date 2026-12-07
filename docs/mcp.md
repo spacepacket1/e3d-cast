@@ -119,4 +119,10 @@ Anything that spends money is bounded, and the server never publishes or emails 
 
 ## music_space preset
 
-`preset: "music_space"` with `kind: "url"` (link to an mp3/audio file, up to 5 min) renders a 16:9 space journey synced to the track. Priced flat (350 credits starter / 300 pro). Rendering takes roughly 4x the track length.
+`preset: "music_space"` makes a music video: a 16:9 flight through Hubble and Webb nebulae, wormholes and a black hole, synced to the track (up to 5 min, no transcription). Priced flat (350 credits starter / 300 pro). Rendering takes roughly 4x the track length, so wait with `cast_get_job` several times.
+
+Give it the audio with `kind: "url"` (a public link) or, on the local stdio server only, `kind: "audio_file"` with `path` (an mp3, m4a, wav or mp4 on your machine, up to 80 MB; Cast uploads it for you after the quote is accepted). The hosted server cannot read your files, so use a URL there.
+
+## backdrop
+
+Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "stock"` (default, AI-picked stock footage) or `backdrop: "nasa"` (slow zooms over NASA/ESA/CSA Hubble and Webb images, no stock-footage keys needed). `music_space` always uses the NASA images and rejects `backdrop`.
