@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Use Cast from Claude, Cursor and other AI apps</title>
+    <meta name="description" content="Add Cast to Claude, Cursor, VS Code or any MCP app and ask for a finished video: from a topic, a script, or a song. Quote first, pay per video.">
+    <link rel="canonical" href="https://cast.e3d.ai/connect">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Cast">
+    <meta property="og:title" content="Use Cast from Claude, Cursor and other AI apps">
+    <meta property="og:description" content="Ask your AI app for a finished video. Cast writes, narrates, captions and renders it. Quote first, pay per video.">
+    <meta property="og:url" content="https://cast.e3d.ai/connect">
+    <meta property="og:image" content="https://cast.e3d.ai/social-preview.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Use Cast from Claude, Cursor and other AI apps">
+    <meta name="twitter:description" content="Ask your AI app for a finished video. Cast writes, narrates, captions and renders it. Quote first, pay per video.">
+    <meta name="twitter:image" content="https://cast.e3d.ai/social-preview.jpg">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="/e3d_logo_32.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/styles.css?v=7">
+    <style>
+      .connect-step { margin: 18px 0 8px; }
+      .snippet { position: relative; margin: 8px 0 14px; }
+      .snippet pre { margin: 0; padding: 14px 84px 14px 14px; background: var(--panel, #111); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-family: var(--mono); font-size: 0.86rem; }
+      .snippet button { position: absolute; top: 8px; right: 8px; padding: 5px 10px; font-size: 0.78rem; }
+      .prompt-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+      .prompt-card p { margin: 0 0 6px; }
+      .prompt-card .small { color: var(--muted); }
+    </style>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag("consent", "default", {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "denied"
+      });
+    </script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-TPP7LWTWSQ"></script>
+    <script>
+      gtag("js", new Date());
+      gtag("config", "G-TPP7LWTWSQ");
+    </script>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary">
+      <div class="site-nav-inner">
+        <a class="brand" href="/"><img src="/e3d_logo_200.png" alt="" class="brand-logo"><span>Cast</span><span class="brand-sub">by E3D</span></a>
+        <div class="nav-links">
+          <a href="/pricing.html">Pricing</a>
+          <a href="/gallery.html">Gallery</a>
+          <a href="/connect">Connect</a>
+          <a href="/docs.html">Docs</a>
+          <a href="/agent.html">API</a>
+        </div>
+        <div class="topbar-actions"><a class="button primary small-btn" href="/#workspace">Open workspace</a></div>
+      </div>
+    </nav>
+    <div class="agent-page">
+      <h1><img src="/e3d_logo_200.png" alt="E3D" class="title-logo">Use Cast from your AI app</h1>
+      <p class="subhead">Ask Claude, Cursor or any MCP app for a finished video. Cast writes it, narrates it, captions it and renders it. You see the price first and pay per video.</p>
+
+      <p><a class="button primary" href="/#welcome-hero">Try your first video free</a> <a class="button ghost" href="/pricing.html">Pricing</a></p>
+
+      <hr class="section-divider">
+
+      <h2>Add Cast</h2>
+      <p>The server address is the same everywhere: <code>https://cast.e3d.ai/mcp</code>. Your app opens a Cast sign-in page; paste your credit key (or <a href="/#welcome-hero">get a free first video</a>), review what the app may do, and approve. The app only gets a revocable token, never your key. Manage connected apps on your <a href="/account.html">account page</a>.</p>
+
+      <h3 class="connect-step">Claude (web and desktop)</h3>
+      <p>Settings, Connectors, Add custom connector, and paste:</p>
+      <div class="snippet"><pre>https://cast.e3d.ai/mcp</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+
+      <h3 class="connect-step">Claude Code</h3>
+      <div class="snippet"><pre>claude mcp add --transport http cast https://cast.e3d.ai/mcp</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+      <p class="small">Then run <code>/mcp</code> in Claude Code and choose Authenticate.</p>
+
+      <h3 class="connect-step">Cursor</h3>
+      <p>Add to <code>.cursor/mcp.json</code>, then open Cursor's MCP settings and sign in:</p>
+      <div class="snippet"><pre>{
+  "mcpServers": {
+    "cast": { "url": "https://cast.e3d.ai/mcp" }
+  }
+}</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+
+      <h3 class="connect-step">VS Code (Copilot)</h3>
+      <p>Add to <code>.vscode/mcp.json</code>:</p>
+      <div class="snippet"><pre>{
+  "servers": {
+    "cast": { "type": "http", "url": "https://cast.e3d.ai/mcp" }
+  }
+}</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+
+      <h3 class="connect-step">Codex and Copilot CLI</h3>
+      <div class="snippet"><pre>codex mcp add cast --url https://cast.e3d.ai/mcp
+copilot mcp add --transport http cast https://cast.e3d.ai/mcp</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+
+      <h3 class="connect-step">ChatGPT and other apps</h3>
+      <p>Any app that supports remote MCP servers with sign-in can use the address above. Menu names change between versions, so look for "custom connector" or "add MCP server" and paste the address. Apps without sign-in support can send your credit key as <code>Authorization: Bearer e3d_cast_pay_...</code>.</p>
+
+      <h3 class="connect-step">Run it on your own machine</h3>
+      <p>The local server can also upload a file straight from your computer (no public link needed):</p>
+      <div class="snippet"><pre>claude mcp add cast -e CAST_CREDIT_KEY=e3d_cast_pay_... -- npx -y github:spacepacket1/e3d-cast</pre><button type="button" class="button ghost" data-copy>Copy</button></div>
+
+      <hr class="section-divider">
+
+      <h2>Things to ask for</h2>
+      <div class="prompt-card">
+        <p><strong>"Make a short video about how black holes bend light."</strong></p>
+        <p class="small">A vertical captioned video from a topic. Cast writes the script. About 150 credits (under $1).</p>
+      </div>
+      <div class="prompt-card">
+        <p><strong>"Turn this script into a YouTube video:"</strong> (paste your script)</p>
+        <p class="small">Narration, captions and stock or NASA footage. Quoted before it spends anything.</p>
+      </div>
+      <div class="prompt-card">
+        <p><strong>"Make a music video from this song, calm and slow, warm colours, two black holes late."</strong> (attach the file)</p>
+        <p class="small">A music-synced flight through Hubble and Webb images, up to about 60 seconds of audio for now. The assistant gives you an upload link for the file. 350 credits.</p>
+      </div>
+      <p class="small">Prices are typical; the assistant asks Cast for an exact quote first (free) and never spends more than the limit it is given. Cast never publishes or emails anything.</p>
+
+      <hr class="section-divider">
+
+      <h2>Safety</h2>
+      <ul>
+        <li>Every spend has a ceiling: a limit per video (500 credits) and per day (1,500 credits) for each connected app.</li>
+        <li>Retrying a request never charges twice.</li>
+        <li>Your credit key is stored encrypted; apps get a token you can revoke any time on the <a href="/account.html">account page</a>.</li>
+        <li>Files you upload for a video are deleted after 24 hours. See the <a href="/privacy.html">privacy policy</a>.</li>
+      </ul>
+      <p class="small">Building against the API instead? See the <a href="/agent.html">API reference</a> and <a href="/docs.html">docs</a>.</p>
+    </div>
+    <script>
+      document.querySelectorAll('[data-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var text = button.parentElement.querySelector('pre').textContent;
+          var done = function () { var old = button.textContent; button.textContent = 'Copied'; setTimeout(function () { button.textContent = old; }, 1500); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+        });
+      });
+    </script>
+    <script src="/session.js?v=1"></script>
+    <script src="/consent.js"></script>
+  </body>
+</html>
