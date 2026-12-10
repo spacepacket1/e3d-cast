@@ -68,8 +68,10 @@ function createUploadRoutes({ store, uiDir, limiter }) {
     }
     if (req.method === 'PUT') {
       try {
-        const result = await store.receive(token, req, req.headers);
-        send(res, 201, { uploadId: result.uploadId, bytes: result.bytes, durationSeconds: result.durationSeconds });
+        const result = await store.receive(token, req, req.headers, { label: url.searchParams ? url.searchParams.get('label') : undefined });
+        send(res, 201, result.label !== undefined
+          ? { uploadId: result.uploadId, bytes: result.bytes, durationSeconds: result.durationSeconds, width: result.width, height: result.height, label: result.label, clipCount: result.clipCount, remainingFiles: result.remainingFiles }
+          : { uploadId: result.uploadId, bytes: result.bytes, durationSeconds: result.durationSeconds });
       } catch (error) {
         if (!(error instanceof UploadError)) {
           send(res, 500, { error: 'Upload failed.', code: 'UPLOAD_FAILED' });

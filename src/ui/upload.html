@@ -22,6 +22,14 @@
       .msg { margin-top: 16px; min-height: 1.4em; }
       .msg.error { color: var(--danger); }
       .msg.ok { color: var(--success); font-weight: 600; }
+      .clip-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+      .clip-row { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 10px 12px; background: var(--bg-soft); }
+      .clip-row .name { font-weight: 600; word-break: break-all; }
+      .clip-row input[type="text"] { width: 100%; box-sizing: border-box; margin-top: 6px; }
+      .clip-row .state { margin-top: 6px; font-size: 0.9rem; }
+      .clip-row .state.error { color: var(--danger); }
+      .clip-row .state.ok { color: var(--success); }
+      .clip-actions { margin-top: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
       .hidden { display: none !important; }
     </style>
   </head>
@@ -35,9 +43,21 @@
           <span class="small">or click to choose one (mp3, m4a, wav, aac, ogg, flac, mp4)</span>
           <input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.ogg,.flac,.mp4" class="hidden">
         </label>
+        <div id="clips" class="hidden">
+          <label id="clipdrop" class="drop" for="clipfiles" tabindex="0">
+            <strong>Drop your video clips here</strong><br>
+            <span id="cliphint" class="small">or click to choose them (mp4, mov or webm)</span>
+            <input id="clipfiles" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" class="hidden">
+          </label>
+          <ul id="cliplist" class="clip-list"></ul>
+          <div class="clip-actions">
+            <button id="clipgo" type="button" class="button primary hidden">Upload clips</button>
+            <span id="clipsummary" class="small"></span>
+          </div>
+        </div>
         <div id="bar" class="bar hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span id="fill"></span></div>
         <p id="msg" class="msg" role="status" aria-live="polite"></p>
-        <p class="small">This link works once and expires 30 minutes after it was created. Your file is used only for the video you asked for and is deleted within 24 hours.</p>
+        <p id="fineprint" class="small">This link works once and expires 30 minutes after it was created. Your file is used only for the video you asked for and is deleted within 24 hours.</p>
       </div>
     </main>
     <script src="/upload.js"></script>

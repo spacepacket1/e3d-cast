@@ -95,6 +95,31 @@ function loadUploadRecord(uploadDir, uploadId) {
   return readJson(manifestPath);
 }
 
+// The "my own clips" backdrop: each clip is a footage upload record written when the clip was uploaded (a proxy
+// mp4 plus its label and length). Clips are kept 24 hours, so a job that waited longer fails with a clear message.
+function loadClips(requested, uploadDir) {
+  const list = Array.isArray(requested) ? requested : [];
+  if (!list.length || list.length > 10) throw new Error('The clips backdrop needs between 1 and 10 clips.');
+  const root = fs.realpathSync(uploadDir) + path.sep;
+  const gone = (index, uploadId) => new Error(`Clip ${index + 1} (${uploadId}) is no longer available: clips are kept for 24 hours. Upload it again.`);
+  return list.map((entry, index) => {
+    const uploadId = entry && typeof entry.uploadId === 'string' ? entry.uploadId : '';
+    if (!/^cast_upload_[a-zA-Z0-9_-]+$/.test(uploadId)) throw new Error(`Clip ${index + 1} has no valid upload id.`);
+    let record;
+    try { record = loadUploadRecord(uploadDir, uploadId); } catch (_error) { throw gone(index, uploadId); }
+    if (record.kind !== 'footage' || !record.path || !fs.existsSync(record.path)) throw gone(index, uploadId);
+    // the renderer only accepts an absolute .mp4 that really lives in the uploads directory (symlinks resolved)
+    const real = fs.realpathSync(record.path);
+    if (!real.startsWith(root) || path.extname(real).toLowerCase() !== '.mp4') throw new Error(`Clip ${index + 1} (${uploadId}) is not a valid clip file.`);
+    const seconds = Number(record.durationSeconds);
+    if (!(seconds > 0 && seconds <= 60)) throw new Error(`Clip ${index + 1} (${uploadId}) has an unusable length.`);
+    // an empty label from the API falls back to the label saved with the clip, then to "Clip N"
+    const clean = (text) => String(text === undefined || text === null ? '' : text).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const label = clean(entry.label) || clean(record.label) || `Clip ${index + 1}`;
+    return { path: real, label, durationSeconds: seconds };
+  });
+}
+
 async function downloadUrlToFile(url, destinationPath) {
   const response = await fetch(url);
   if (!response.ok) {
@@ -133,7 +158,7 @@ async function buildWorkerManifest(job, config) {
       archiveToIpfs: !!(job.options && job.options.archiveToIpfs),
       transcriptionEngine: (job.options && job.options.transcriptionEngine === 'local') ? 'local' : 'assemblyai',
       direction: (job.options && job.options.direction && typeof job.options.direction === 'string') ? job.options.direction.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 500) : undefined,
-      backdrop: (job.options && ['nasa', 'stock', 'auto'].includes(job.options.backdrop)) ? job.options.backdrop : 'auto',
+      backdrop: (job.options && ['nasa', 'stock', 'auto', 'clips'].includes(job.options.backdrop)) ? job.options.backdrop : 'auto',
     },
     brandKit: {
       endCard: job.options && job.options.brandEndCard === false ? false : true,
@@ -174,6 +199,10 @@ async function buildWorkerManifest(job, config) {
     };
   } else {
     throw new Error(`Unsupported input kind: ${job.inputKind}`);
+  }
+
+  if (manifest.options.backdrop === 'clips') {
+    manifest.options.clips = loadClips(job.options && job.options.clips, config.uploadDir);
   }
 
   if (job.revisionType) {
@@ -355,6 +384,7 @@ async function runRunner(manifestPath, config, job) {
     env: {
       ...process.env,
       CAST_STORAGE_DIR: config.storageDir,
+      CAST_UPLOAD_DIR: config.uploadDir,
       CAST_PIPELINE_DIR: config.pipelineDir,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -76,8 +76,8 @@ Get a credit key by buying credits at https://cast.e3d.ai and copying it from ht
 | `cast_download_artifact` | no | (local only) Save the video, captions, thumbnail or metadata to disk, SHA-256 verified |
 | `cast_get_download_link` | no | (hosted only) Temporary download URL for an artifact |
 | `cast_get_balance` | no | Credit balance for the configured key |
-| `cast_request_upload` | no | (hosted only) One-time link where the user uploads their own audio file |
-| `cast_get_upload` | no | (hosted only) Has the file arrived? pending, ready, rejected, expired or gone |
+| `cast_request_upload` | no | (hosted only) One-time link where the user uploads their own audio file, or several video clips (`purpose: "footage"`) |
+| `cast_get_upload` | no | (hosted only) Has the file arrived? pending, ready, rejected, expired or gone; for a footage link, lists the clips and their ids |
 
 Prompts and resources: the server offers four starter prompts (`video_from_topic`, `video_from_script`, `music_video`, `greeting_card`) and two resources (`cast://pricing`, `cast://guide`) that clients can show as ready-made requests.
 
@@ -141,6 +141,8 @@ Give it the audio with `kind: "url"` (a public link) or, on the local stdio serv
 
 Transcript-style videos (`prompt`, `card`, `transcript`, and audio presets `short`/`youtube`) take `backdrop: "auto"` (default: AI-picked stock footage, but lines about space get NASA/ESA/CSA Hubble and Webb images), `"stock"` (stock footage only) or `"nasa"` (Hubble and Webb images for every line). `music_space` always uses the NASA images and rejects `backdrop`.
 
+`backdrop: "clips"` (hosted server, purchased credits only) uses the user's own video clips instead of stock footage; see [Your own clips](#your-own-clips-as-the-backdrop-hosted) below.
+
 ## Uploading a file from a chat (hosted)
 
 The hosted server cannot read chat attachments or files on the user's computer. For audio that is not at a public
@@ -155,3 +157,28 @@ The link works for one successful upload and expires after 30 minutes. It belong
 it: only that key can use the upload. Each key can have 5 links open and request 10 a day. The file type is checked from
 its bytes (not the file name), the file is probed with ffprobe, and uploads are deleted 24 hours after they arrive.
 Self-hosters: `CAST_HOSTED_UPLOAD_MAX_MB` (default 80) sets the size limit.
+
+## Your own clips as the backdrop (hosted)
+
+Instead of stock footage, a video can use the user's own clips (a workout, a product demo, a trip). Each line of the
+script plays over the clip whose label fits it best. Clips need purchased credits (not the free first video) and cost a
+small fee per clip on top of the video price (5 credits per clip; `cast_quote` shows it).
+
+1. `cast_request_upload` with `purpose: "footage"` (optional `orientation`: `portrait` for `short` and
+   `transcript_short`, which is the default, or `landscape` for `youtube`) returns a page link and an `upload_id` for the link.
+2. The user opens the link and adds up to 10 clips (mp4, mov or webm, each up to 60 seconds and 150 MB, 400 MB in total),
+   with a short label for each, such as "muscle-up".
+3. `cast_get_upload` with the link's `upload_id` lists the clips: each has its own `upload_id` and label.
+4. `cast_quote`, `cast_create_video` or `cast_make_video` with `backdrop: "clips"` and
+   `clips: [{ "upload_id": "cast_upload_...", "label": "muscle-up" }, ...]` (the label is optional and defaults to the one given
+   at upload). `music_space` does not take clips.
+
+The link stays open for 30 minutes and can take several clips. Each clip is checked from its bytes (not its name), probed
+with ffprobe, converted to a 1080x1920 (or 1920x1080) H.264 proxy without audio, and the original is deleted at once.
+Proxies are deleted after 24 hours. A clip belongs to the credit key that uploaded it: naming another key's clip is
+refused before anything is quoted or spent. Clip audio is never used, and the clip pictures are not sent to any AI
+provider: only the labels and the script lines are used to choose a clip for each line.
+
+The web UI offers the same as "My own clips" under Background visuals once a paid credit key is added.
+Self-hosters: `CAST_FOOTAGE_MAX_MB` (150), `CAST_FOOTAGE_TOTAL_MB` (400), `CAST_FOOTAGE_MAX_FILES` (10) and
+`CAST_FOOTAGE_MAX_SECONDS` (60) set the limits; ffmpeg and ffprobe must be installed on the server that runs `cast-ui`.
