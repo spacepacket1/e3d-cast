@@ -243,7 +243,7 @@ function serveFile(res, filePath) {
 // fs.createReadStream and honors Range requests -- serveFile()'s
 // fs.readFileSync would load the entire file into memory per request and
 // gives browsers no way to seek or resume a partial download.
-const CLEAN_PAGES = new Set(['/connect']);
+const CLEAN_PAGES = new Set(['/connect', '/studio']);
 
 function serveSampleAsset(req, res, publicSamplesDir, requestPath) {
   const relative = decodeURIComponent(requestPath.replace(/^\/samples\//, ''));
@@ -445,6 +445,20 @@ function createServer(config = {}) {
         || requestUrl.pathname.startsWith('/openapi/')
       ) {
         return proxyRequest(req, res, targetBaseUrl);
+      }
+
+      // Stripe Checkout returns to the site root (STRIPE_SUCCESS_URL / STRIPE_CANCEL_URL are configured
+      // outside this repo); the creation workspace now lives at /studio, so hand the return over there.
+      if (requestUrl.pathname === '/' && (requestUrl.searchParams.has('stripe_session_id') || requestUrl.searchParams.has('stripe_cancelled'))) {
+        res.statusCode = 302;
+        res.setHeader('location', `/studio${requestUrl.search}`);
+        res.setHeader('cache-control', 'no-store');
+        return res.end();
+      }
+      if (requestUrl.pathname === '/studio/') {
+        res.statusCode = 301;
+        res.setHeader('location', `/studio${requestUrl.search}`);
+        return res.end();
       }
 
       // clean URLs for a few pages that are linked without an extension (/connect)

@@ -42,11 +42,13 @@ async function main() {
 
   console.log(`Smoke target: ${baseUrl}`);
 
-  const home = await expectOk(`${baseUrl}/`, 'UI home');
-  if (!/<div class="page-shell">/.test(home.text) || !/id="get-e3d-link"/.test(home.text)) {
-    throw new Error('UI home did not include the expected workspace shell or Get E3D link');
-  }
+  await expectOk(`${baseUrl}/`, 'UI home');
   console.log('PASS ui-home');
+  const studio = await expectOk(`${baseUrl}/studio`, 'UI studio');
+  if (!/id="input-mode-panel"/.test(studio.text) || !/id="get-e3d-link"/.test(studio.text)) {
+    throw new Error('UI studio did not include the expected workspace shell or Get E3D link');
+  }
+  console.log('PASS ui-studio');
 
   const uiConfig = await expectOk(`${baseUrl}/ui-api/config`, 'UI config');
   const config = parseJson(uiConfig.text, 'UI config');

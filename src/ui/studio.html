@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Studio — create a video with Cast</title>
+    <meta name="description" content="Make a captioned video from a topic, script, transcript or audio. Pick your visuals, see the price first, then create it. Pay by card, no wallet required.">
+    <link rel="canonical" href="https://cast.e3d.ai/studio">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Cast">
+    <meta property="og:title" content="Cast Studio — create a video">
+    <meta property="og:description" content="Make a captioned video from a topic, script, transcript or audio. See the price before you spend a credit.">
+    <meta property="og:url" content="https://cast.e3d.ai/studio">
+    <meta property="og:image" content="https://cast.e3d.ai/social-preview.jpg">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="/e3d_logo_32.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/styles.css?v=10">
+    <link rel="stylesheet" href="/studio.css?v=1">
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag("consent", "default", {
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+        "analytics_storage": "denied"
+      });
+    </script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-TPP7LWTWSQ"></script>
+    <script>
+      gtag("js", new Date());
+      gtag("config", "G-TPP7LWTWSQ");
+    </script>
+  </head>
+  <body class="studio">
+    <header class="studio-top">
+      <a class="brand" href="/"><img src="/e3d_logo_200.png" alt="" class="brand-logo"><span>Cast</span><span class="brand-sub">Studio</span></a>
+      <a class="studio-home-link" href="/">&larr; Home</a>
+      <div class="studio-top-actions">
+        <div class="studio-chip" id="credit-chip">
+          <span class="label">Credits</span>
+          <strong id="credit-balance">No credit key</strong>
+          <span id="credit-key-label" class="mono small">Balance unavailable</span>
+          <button id="copy-credit-key" class="icon-button" type="button" title="Copy credit key" aria-label="Copy credit key" hidden>📋</button>
+        </div>
+        <div class="studio-chip" id="wallet-card">
+          <span id="wallet-dot" class="wallet-dot disconnected" aria-hidden="true"></span>
+          <button id="connect-wallet" class="button secondary small-btn" type="button">Connect Wallet</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="studio-shell">
+      <nav class="studio-nav" id="studio-nav" aria-label="Studio steps">
+        <ol class="studio-steps">
+          <li><button type="button" class="studio-step" data-section="input"><span class="step-num">1</span><span class="step-text"><strong>Input</strong><span class="small">What the video is about</span></span></button></li>
+          <li><button type="button" class="studio-step" data-section="visuals"><span class="step-num">2</span><span class="step-text"><strong>Visuals</strong><span class="small">AI, NASA, stock or your clips</span></span></button></li>
+          <li><button type="button" class="studio-step" data-section="style"><span class="step-num">3</span><span class="step-text"><strong>Style</strong><span class="small">Format, captions, metadata</span></span></button></li>
+          <li><button type="button" class="studio-step" data-section="review"><span class="step-num">4</span><span class="step-text"><strong>Review</strong><span class="small">Price and create</span></span></button></li>
+        </ol>
+        <ol class="studio-steps studio-steps-more">
+          <li><button type="button" class="studio-step" data-section="videos"><span class="step-num step-icon" aria-hidden="true">▶</span><span class="step-text"><strong>My videos</strong><span class="small">Your renders</span></span></button></li>
+          <li><button type="button" class="studio-step" data-section="credits"><span class="step-num step-icon" aria-hidden="true">$</span><span class="step-text"><strong>Credits</strong><span class="small">Buy, promo code, balance</span></span></button></li>
+        </ol>
+      </nav>
+
+      <div class="studio-column">
+        <main class="studio-main" id="studio-main" tabindex="-1">
+
+          <section class="studio-section" id="sec-input" data-section-panel="input" aria-labelledby="h-input">
+            <header class="studio-section-head">
+              <p class="eyebrow">Step 1 of 4</p>
+              <h1 id="h-input">Input</h1>
+              <p class="small">Choose how you want to start, then fill in the box below.</p>
+            </header>
+            <div class="tab-row" id="input-mode-tabs"></div>
+            <div id="input-mode-panel" class="input-panel"></div>
+            <div class="step-nav"><span></span><button type="button" class="button primary" data-go-section="visuals">Next: Visuals <span aria-hidden="true">→</span></button></div>
+          </section>
+
+          <section class="studio-section" id="sec-visuals" data-section-panel="visuals" aria-labelledby="h-visuals" hidden>
+            <header class="studio-section-head">
+              <p class="eyebrow">Step 2 of 4</p>
+              <h1 id="h-visuals">Visuals</h1>
+              <p class="small">What plays behind the narration. Skip this step to let Cast choose automatically.</p>
+            </header>
+            <div id="backdrop-panel" class="input-panel"></div>
+            <div class="step-nav"><button type="button" class="button ghost" data-go-section="input">← Back</button><button type="button" class="button primary" data-go-section="style">Next: Style <span aria-hidden="true">→</span></button></div>
+          </section>
+
+          <section class="studio-section" id="sec-style" data-section-panel="style" aria-labelledby="h-style" hidden>
+            <header class="studio-section-head">
+              <p class="eyebrow">Step 3 of 4</p>
+              <h1 id="h-style">Style</h1>
+            </header>
+            <div class="workspace-mode-toggle" id="workspace-mode-toggle" role="group" aria-label="How many options to show">
+              <button type="button" data-workspace-mode="basic">Basic</button>
+              <button type="button" data-workspace-mode="advanced">Advanced</button>
+            </div>
+            <p class="small" id="workspace-mode-copy"></p>
+
+            <div id="advanced-options">
+              <div class="section-block">
+                <p class="section-title">Output preset</p>
+                <div class="preset-grid" id="preset-grid"></div>
+              </div>
+
+              <div class="two-column">
+                <div class="section-block">
+                  <p class="section-title">Caption style</p>
+                  <div class="style-grid" id="style-grid"></div>
+                </div>
+                <div class="section-block">
+                  <p class="section-title">Brand kit</p>
+                  <label class="toggle-row"><input id="brand-end-card" type="checkbox" checked> End card enabled</label>
+                  <label class="toggle-row"><input id="made-with-toggle" type="checkbox" checked> Made with Cast rebate enabled</label>
+                  <label class="toggle-row"><input id="archive-toggle" type="checkbox"> Archive to IPFS after completion</label>
+                  <p id="watermark-copy" class="small"></p>
+                  <p class="small">Holder rebate preview: <span id="rebate-copy">Leave the end card on for a small paid-tier rebate.</span></p>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <p class="section-title">Platform metadata</p>
+                <input id="title-input" class="text-input" type="text" placeholder="Video title" aria-label="Video title">
+                <textarea id="description-input" class="text-area compact" placeholder="Description" aria-label="Description"></textarea>
+                <input id="tags-input" class="text-input" type="text" placeholder="tags, comma, separated" aria-label="Tags">
+              </div>
+            </div>
+            <div class="step-nav"><button type="button" class="button ghost" data-go-section="visuals">← Back</button><button type="button" class="button primary" data-go-section="review">Next: Review <span aria-hidden="true">→</span></button></div>
+          </section>
+
+          <section class="studio-section" id="sec-review" data-section-panel="review" aria-labelledby="h-review" hidden>
+            <header class="studio-section-head">
+              <p class="eyebrow">Step 4 of 4</p>
+              <h1 id="h-review">Review</h1>
+              <p class="small">Get a quote first: it is free and never spends credits. Then create the video.</p>
+            </header>
+            <div class="panel-header">
+              <div><h2>Spend preview</h2></div>
+              <span id="quote-status" class="badge muted">Awaiting quote</span>
+            </div>
+            <div id="quote-panel" class="quote-panel" aria-live="polite"></div>
+            <p class="small studio-free-note">No credits yet? <button id="try-free-render" class="button ghost small-btn" type="button">Try free sample</button> shows what a render looks like.</p>
+            <div class="step-nav"><button type="button" class="button ghost" data-go-section="style">← Back</button><span></span></div>
+          </section>
+
+          <section class="studio-section" id="sec-videos" data-section-panel="videos" aria-labelledby="h-videos" hidden>
+            <header class="studio-section-head">
+              <p class="eyebrow">Jobs</p>
+              <h1 id="h-videos">My videos</h1>
+            </header>
+            <div class="panel-header">
+              <div><p class="small">Renders made in this browser, or load the ones tied to your wallet.</p></div>
+              <button id="load-wallet-jobs" class="button ghost" type="button">Load my jobs</button>
+            </div>
+            <div id="jobs-list" class="jobs-list"></div>
+          </section>
+
+          <section class="studio-section" id="sec-credits" data-section-panel="credits" aria-labelledby="h-credits" hidden>
+            <header class="studio-section-head">
+              <p class="eyebrow">Payments</p>
+              <h1 id="h-credits">Credits</h1>
+              <p class="small">Tier: <strong id="active-tier">Starter</strong> · <span id="free-attempts">Free sample attempts remaining: 3</span></p>
+            </header>
+            <div class="panel-header">
+              <div><h2>Buy or refresh credits</h2></div>
+              <button id="payments-info" class="info-btn" type="button" title="About payment methods" aria-label="Payment method info">ℹ</button>
+            </div>
+            <div class="payment-controls">
+              <p class="section-title">Pay with card</p>
+              <p class="small">Buy credits with Stripe — no wallet required. Credits unlock Create Video immediately after checkout.</p>
+              <div id="stripe-packs" class="stripe-packs"></div>
+              <div id="stripe-status" class="info-stack" aria-live="polite"></div>
+
+              <div class="promo-code-row">
+                <label for="promo-code-input" class="field-label">Have a promo code?</label>
+                <div class="promo-code-input-row">
+                  <input id="promo-code-input" class="text-input mono" type="text" placeholder="CAST-XXXX-XXXX">
+                  <button id="redeem-promo-code" class="button secondary" type="button">Redeem</button>
+                </div>
+                <div id="promo-code-status" class="small"></div>
+              </div>
+
+              <details class="crypto-payments">
+                <summary>Pay with E3D / wE3D (advanced)</summary>
+                <p class="small">Wallet: <strong id="wallet-display"><span class="wallet-dot disconnected"></span>Not connected</strong> <span id="token-balances" class="small token-balances"></span> <span id="holder-badge" class="badge muted" hidden>Holder discount unknown</span></p>
+                <div class="wallet-row">
+                  <a id="get-e3d-link" class="button ghost" target="_blank" rel="noreferrer">Get E3D</a>
+                </div>
+                <label for="credit-request" class="field-label">Credits to purchase</label>
+                <input id="credit-request" class="text-input" type="number" min="100" step="100" value="1000">
+                <button id="quote-purchase" class="button secondary" type="button">Quote credit purchase</button>
+                <div id="purchase-quote" class="info-stack"></div>
+                <input id="tx-hash" class="text-input mono" type="text" placeholder="0x transaction hash" aria-label="Transaction hash">
+                <select id="payment-method" class="text-input" aria-label="Payment method">
+                  <option value="base-we3d">Base wE3D</option>
+                  <option value="ethereum-e3d">Ethereum E3D</option>
+                </select>
+                <button id="register-purchase" class="button secondary" type="button">Register purchase</button>
+              </details>
+              <button id="refresh-balance" class="button ghost" type="button">Refresh balance</button>
+            </div>
+          </section>
+        </main>
+
+        <div class="studio-summary" id="studio-summary" role="region" aria-label="Quote and create">
+          <div class="summary-price">
+            <span class="label">Latest quote</span>
+            <strong id="summary-price">No quote yet</strong>
+            <span id="submit-state" class="badge">Ready to quote</span>
+          </div>
+          <div class="summary-actions">
+            <button id="quote-job" class="button secondary" type="button">Get quote</button>
+            <button id="submit-job" class="button primary" type="button">Create video</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Payments info dialog -->
+    <dialog id="payments-info-dialog">
+      <div class="dialog-body">
+        <button id="dialog-close" class="dialog-close" aria-label="Close">✕</button>
+        <h3>How to pay for Cast credits</h3>
+        <p><strong>Card (recommended)</strong> — Stripe Checkout packs. No wallet required. After payment you return to the studio with a credit key ready to render.</p>
+        <p><strong>Base wE3D</strong> — wrapped E3D on Base. Faster / cheaper gas for agents and frequent top-ups.</p>
+        <p><strong>Ethereum E3D</strong> — native token on Ethereum mainnet. Send E3D to the treasury and register the transaction hash.</p>
+        <p>On-chain rate: <strong>1 E3D = 1,000 credits</strong>. Credits are spent per job at submission time.</p>
+        <a href="/docs.html#wallet-credits" target="_blank" rel="noreferrer" class="button primary">Full payment docs ↗</a>
+      </div>
+    </dialog>
+
+    <script src="/app.js?v=10"></script>
+    <script src="/studio.js?v=1"></script>
+    <script src="/consent.js"></script>
+  </body>
+</html>

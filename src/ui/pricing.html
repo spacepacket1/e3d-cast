@@ -58,7 +58,7 @@
           <a href="/docs.html">Docs</a>
           <a href="/agent.html">API</a>
         </div>
-        <div class="topbar-actions"><a class="button primary small-btn" href="/#workspace">Open workspace</a></div>
+        <div class="topbar-actions"><a class="button primary small-btn" href="/studio">Open studio</a></div>
       </div>
     </nav>
     <div class="agent-page">
@@ -69,7 +69,7 @@
       <hr class="section-divider">
 
       <h2>Credits</h2>
-      <p><strong>Recommended: pay with a card.</strong> Buy fixed credit packs on the <a href="/">Cast workspace</a> via Stripe (Starter / Creator / Pro). No wallet required.</p>
+      <p><strong>Recommended: pay with a card.</strong> Buy fixed credit packs on the <a href="/studio">Cast studio</a> via Stripe (Starter / Creator / Pro). No wallet required.</p>
       <p>Cast also accepts E3D credits. <strong>1,000 credits = 1 E3D or wE3D</strong> on-chain, before discounts. Buy with Ethereum E3D or Base wE3D at the same rate. Holders of E3D get a <strong>20% discount</strong> on on-chain credit purchases when a qualifying wallet is connected.</p>
       <p>Credits are spent once, at job submission time — quoting a job is always free and never spends credits.</p>
 
@@ -122,7 +122,7 @@
 
       <hr class="section-divider">
 
-      <p class="small">Get exact numbers for your own job before you spend anything: quote it first with <a href="/agent.html">the API</a> (<code>POST /api/cast/jobs/quote</code> — free, no credits spent) or from the <a href="/">Cast workspace</a>.</p>
+      <p class="small">Get exact numbers for your own job before you spend anything: quote it first with <a href="/agent.html">the API</a> (<code>POST /api/cast/jobs/quote</code> — free, no credits spent) or from the <a href="/studio">Cast studio</a>.</p>
     </div>
 
     <footer class="site-footer">
@@ -178,7 +178,7 @@
             document.querySelector('#tiers-table').innerHTML = '<p class="small">Tier details are temporarily unavailable. Please refresh or try again shortly.</p>';
           });
 
-        // Same localStorage key the workspace (index.html) uses -- shared
+        // Same localStorage key the studio (studio.html) uses -- shared
         // across pages on this origin, so a repeat purchase from here still
         // merges into an existing balance instead of orphaning it.
         function readExistingCreditKey() {
