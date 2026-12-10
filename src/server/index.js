@@ -6,9 +6,10 @@ const http = require('http');
 const path = require('path');
 const { URL } = require('url');
 const { createStore } = require('../oauth/store');
-const { createOAuth, createLimiter } = require('../oauth/handlers');
-const { createUploadStore } = require('../uploads/store');
+const { createOAuth, createLimiter, CREDIT_KEY } = require('../oauth/handlers');
+const { createUploadStore, UploadError, ownerHashForKey } = require('../uploads/store');
 const { createUploadRoutes } = require('../uploads/routes');
+const { createFootageLinkHandler } = require('../uploads/footageLink');
 const { createMcpHttp } = require('../mcp/http');
 
 function loadDotEnv(cwd) {
@@ -140,14 +141,19 @@ function resolveUpstream(rawUrl, baseUrl) {
   return target;
 }
 
-async function proxyRequest(req, res, targetBaseUrl) {
+async function proxyRequest(req, res, targetBaseUrl, overrides = {}) {
   const target = resolveUpstream(req.url, targetBaseUrl);
-  const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req);
+  const hasOverride = overrides.body !== undefined;
+  const body = hasOverride ? overrides.body : (['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req));
   // redirect: 'manual' -- a redirect from the upstream is handed back to the caller, never followed from here (a followed redirect reaches
   // loopback and internal services on this host).
   const response = await fetch(target, {
     method: req.method,
-    headers: proxyHeaders(req.headers),
+    headers: (() => {
+      const headers = proxyHeaders(req.headers);
+      if (hasOverride) for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-length') delete headers[name];
+      return headers;
+    })(),
     body,
     redirect: 'manual',
   });
@@ -296,6 +302,35 @@ function serveSampleAsset(req, res, publicSamplesDir, requestPath) {
   fs.createReadStream(resolved, { start, end }).pipe(res);
 }
 
+// Jobs that name the user's own clips (options.clips). The API does not check who owns an upload, so this is the
+// one place that does it for the web UI: every clip must be a ready footage upload owned by the credit key that
+// is submitting the job. Anything else is refused here and never reaches the API. Requests without clips pass
+// through untouched.
+const CLIP_JOB_PATHS = new Set(['/api/cast/jobs', '/api/cast/jobs/quote', '/api/cast/prompt-to-podcast', '/api/cast/prompt-to-podcast/quote']);
+function checkClips(raw, authorization, store) {
+  let body;
+  try { body = JSON.parse(String(raw || '')); } catch (_error) { return { body: raw }; }
+  const options = body && typeof body === 'object' ? body.options : undefined;
+  if (!options || typeof options !== 'object' || options.clips === undefined) return { body: raw };
+  const m = /^Bearer\s+(\S+)$/i.exec(authorization || '');
+  if (!m || !CREDIT_KEY.test(m[1])) return { status: 401, error: 'Your own clips need your Cast credit key. Add the key and try again.', code: 'CLIPS_NEED_KEY' };
+  if (!Array.isArray(options.clips) || options.clips.length < 1 || options.clips.length > 10) return { status: 400, error: 'Choose between 1 and 10 clips.', code: 'INVALID_CLIPS' };
+  const ownerHash = ownerHashForKey(m[1]);
+  const clean = (text) => String(text === undefined || text === null ? '' : text).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const clips = [];
+  for (const entry of options.clips) {
+    const uploadId = entry && typeof entry.uploadId === 'string' ? entry.uploadId.trim() : '';
+    if (!/^cast_upload_[0-9a-f]{16}$/.test(uploadId)) return { status: 400, error: 'A clip has an invalid upload id.', code: 'INVALID_CLIPS' };
+    let held;
+    try { held = store.resolveReady(uploadId, ownerHash, { footage: true }); } catch (error) {
+      if (error instanceof UploadError) return { status: error.status === 404 ? 403 : error.status, error: error.message, code: error.code };
+      return { status: 500, error: 'Could not check the clips.', code: 'CLIPS_CHECK_FAILED' };
+    }
+    clips.push({ uploadId, label: clean(entry.label) || clean(held.label) || `Clip ${clips.length + 1}` });
+  }
+  return { body: JSON.stringify({ ...body, options: { ...options, clips } }) };
+}
+
 function createServer(config = {}) {
   const rootDir = config.rootDir || path.resolve(__dirname, '..', '..');
   const uiDir = config.uiDir || getEnv('CAST_UI_DIR', path.join(rootDir, 'src', 'ui'));
@@ -310,8 +345,17 @@ function createServer(config = {}) {
   ensureDir(uploadDir);
 
   // Upload links for the hosted MCP (cast_request_upload): file-backed in the upload dir, the same dir the worker reads.
-  const uploadStore = createUploadStore({ dir: uploadDir, maxBytes: Number(getEnv('CAST_HOSTED_UPLOAD_MAX_MB', '80')) * 1024 * 1024 });
+  const uploadStore = createUploadStore({
+    dir: uploadDir,
+    maxBytes: Number(getEnv('CAST_HOSTED_UPLOAD_MAX_MB', '80')) * 1024 * 1024,
+    footageMaxBytes: Number(getEnv('CAST_FOOTAGE_MAX_MB', '150')) * 1024 * 1024,
+    footageTotalBytes: Number(getEnv('CAST_FOOTAGE_TOTAL_MB', '400')) * 1024 * 1024,
+    footageMaxFiles: Number(getEnv('CAST_FOOTAGE_MAX_FILES', '10')),
+    footageMaxSeconds: Number(getEnv('CAST_FOOTAGE_MAX_SECONDS', '60')),
+  });
   const uploadRoutes = createUploadRoutes({ store: uploadStore, uiDir, limiter: createLimiter(30, 60 * 1000) });
+  // Footage links for the web UI (clips for the "my own clips" backdrop): needs a real Cast credit key.
+  const footageLinks = createFootageLinkHandler({ store: uploadStore, apiBaseUrl: targetBaseUrl, limiter: createLimiter(20, 60 * 1000) });
 
   // Hosted MCP + OAuth ("Connect Cast to Claude"). Disable with CAST_HOSTED_MCP=off.
   const hostedMcpOn = getEnv('CAST_HOSTED_MCP', 'on') !== 'off' && config.hostedMcp !== false;
@@ -355,6 +399,7 @@ function createServer(config = {}) {
       if (oauth && (await oauth.handle(req, res, requestUrl))) return;
       if (mcpHttp && (await mcpHttp.handle(req, res, requestUrl))) return;
       if (await uploadRoutes.handle(req, res, requestUrl)) return;
+      if (await footageLinks.handle(req, res, requestUrl)) return;
       if (req.method === 'GET' && requestUrl.pathname === '/ui-api/config') {
         return json(res, 200, {
           publicBaseUrl,
@@ -386,6 +431,12 @@ function createServer(config = {}) {
         || requestUrl.pathname.startsWith('/ui-api/payments/stripe/session/')
       ) {
         return forwardServiceCall(req, res, targetBaseUrl, serviceToken);
+      }
+      if (req.method === 'POST' && CLIP_JOB_PATHS.has(requestUrl.pathname)) {
+        const raw = await readBody(req);
+        const checked = checkClips(raw, req.headers.authorization, uploadStore);
+        if (checked.error) return json(res, checked.status, { error: checked.error, code: checked.code });
+        return proxyRequest(req, res, targetBaseUrl, { body: checked.body });
       }
       if (
         requestUrl.pathname.startsWith('/api/')

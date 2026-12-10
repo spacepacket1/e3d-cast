@@ -12,7 +12,9 @@ const SUBTITLE_STYLES = ['clean_podcast', 'bold_mobile', 'finance_signal', 'deve
 const PRESETS = ['short', 'youtube', 'tts_video', 'transcript_short', 'transcript_video', 'music_space'];
 const TIERS = ['free', 'starter', 'pro', 'studio'];
 const KINDS = ['prompt', 'card', 'transcript', 'url', 'audio_file', 'upload'];
-const BACKDROPS = ['auto', 'stock', 'nasa'];
+const BACKDROPS = ['auto', 'stock', 'nasa', 'clips'];
+const MAX_CLIPS = 10;
+const UPLOAD_ID_RE = /^cast_upload_[0-9a-f]{16}$/;
 const MAX_AUDIO_FILE_BYTES = 80 * 1024 * 1024;
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
 const OCCASIONS = ['birthday', 'congratulations', 'custom'];
@@ -64,6 +66,15 @@ function validateRequest(args, ctx = {}) {
     if (preset !== 'music_space' && args.direction.trim()) throw fail('direction only applies to preset music_space');
   }
   if (preset === 'music_space' && args.backdrop !== undefined) throw fail('backdrop does not apply to music_space (it always flies through the NASA images)');
+  if (args.clips !== undefined && args.backdrop !== 'clips') throw fail('clips only applies with backdrop "clips"');
+  if (args.backdrop === 'clips') {
+    if (!ctx.hosted) throw fail('backdrop "clips" (the user\'s own video clips) works with the hosted Cast connector only, where the user uploads clips through an upload link with purpose footage.');
+    if (!Array.isArray(args.clips) || args.clips.length < 1 || args.clips.length > MAX_CLIPS) throw fail(`clips must list between 1 and ${MAX_CLIPS} clips, each with an upload_id from an upload link with purpose footage`);
+    for (const clip of args.clips) {
+      if (!clip || typeof clip !== 'object' || !UPLOAD_ID_RE.test(String(clip.upload_id || '').trim())) throw fail('every clip needs an upload_id like cast_upload_ followed by 16 hex characters');
+      if (clip.label !== undefined && (typeof clip.label !== 'string' || clip.label.length > 60)) throw fail('a clip label is text of at most 60 characters');
+    }
+  }
   const tier = args.tier || 'starter';
   if (!TIERS.includes(tier)) throw fail(`tier must be one of: ${TIERS.join(', ')}`);
   if (args.subtitle_style !== undefined && !SUBTITLE_STYLES.includes(args.subtitle_style)) {
@@ -85,9 +96,13 @@ function validateRequest(args, ctx = {}) {
   return { kind, preset, tier, value: value.trim() };
 }
 
-function baseOptions(args, extra = {}) {
+function baseOptions(args, extra = {}, ctx = {}) {
   const options = { subtitleStyle: args.subtitle_style || 'bold_mobile', ...extra };
   if (args.backdrop) options.backdrop = args.backdrop;
+  if (args.backdrop === 'clips') {
+    if (!ctx.clips || !ctx.clips.length) throw fail('internal: the clips were not resolved');
+    options.clips = ctx.clips.map((c) => ({ uploadId: c.uploadId, label: c.label }));
+  }
   if (typeof args.direction === 'string' && args.direction.trim()) options.direction = args.direction.trim();
   return options;
 }
@@ -118,20 +133,20 @@ function readAudioFile(filePath) {
 function buildQuote(args, ctx = {}) {
   const { kind, preset, tier, value } = validateRequest(args, ctx);
   if (kind === 'upload') {
-    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options: baseOptions(args, uploadOptions(preset, ctx.upload)) } };
+    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: ctx.upload.uploadId, sizeBytes: ctx.upload.sizeBytes }, preset, tier, options: baseOptions(args, uploadOptions(preset, ctx.upload), ctx) } };
   }
   if (kind === 'audio_file') {
     const file = readAudioFile(value);
     // a quote never uploads anything; the id only has to be well-formed
-    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: 'cast_upload_quote', sizeBytes: file.size }, preset, tier, options: baseOptions(args) } };
+    return { path: '/api/cast/jobs/quote', body: { input: { kind: 'upload', uploadId: 'cast_upload_quote', sizeBytes: file.size }, preset, tier, options: baseOptions(args, {}, ctx) } };
   }
   if (kind === 'prompt' || kind === 'card') {
-    const body = { preset, tier, options: baseOptions(args), topic: value };
+    const body = { preset, tier, options: baseOptions(args, {}, ctx), topic: value };
     if (kind === 'card') body.cardOccasion = args.occasion || 'birthday';
     return { path: '/api/cast/prompt-to-podcast/quote', body };
   }
   const input = kind === 'transcript' ? { kind: 'transcript', text: value } : { kind: 'url', url: value };
-  return { path: '/api/cast/jobs/quote', body: { input, preset, tier, options: baseOptions(args) } };
+  return { path: '/api/cast/jobs/quote', body: { input, preset, tier, options: baseOptions(args, {}, ctx) } };
 }
 
 function buildSubmit(args, ctx = {}) {
@@ -142,7 +157,7 @@ function buildSubmit(args, ctx = {}) {
     archiveToIpfs: false,
     generateThumbnail: true,
     publish: false,
-  });
+  }, ctx);
   if (args.title) options.title = String(args.title).slice(0, 200);
   if (args.description) options.description = String(args.description).slice(0, 2000);
   if (kind === 'prompt' || kind === 'card') {
@@ -219,6 +234,18 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     return Math.max(0, Math.min(requestedMs, callBudgetMs - (Date.now() - startedAt) - SAFETY_MS));
   }
 
+  // The user's own clips (backdrop "clips", hosted only): each must be a ready clip owned by this caller's credit key.
+  // The check happens here, before anything is quoted or spent; the API does not look at upload ownership.
+  function resolveClips(args) {
+    if (args.backdrop !== 'clips' || !hosted || !hosted.uploads) return undefined;
+    validateRequest(args, { hosted: true });
+    return args.clips.map((entry) => {
+      const held = hosted.uploads.resolveClip(String(entry.upload_id).trim());
+      const label = String(entry.label || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || held.label || 'Clip';
+      return { uploadId: held.uploadId, label, durationSeconds: held.durationSeconds };
+    });
+  }
+
   async function uploadAudioFile(filePath) {
     const file = readAudioFile(filePath);
     const data = fs.readFileSync(filePath).toString('base64');
@@ -241,7 +268,8 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     if (max > hardCap) throw fail(`max_credits ${max} is above this server's limit of ${hardCap} (CAST_MCP_MAX_CREDITS)`);
 
     const heldUpload = args.kind === 'upload' && hosted && hosted.uploads ? hosted.uploads.resolve(String(args.upload_id || '').trim()) : undefined;
-    const quoteReq = buildQuote(args, { hosted: !!hosted, upload: heldUpload });
+    const heldClips = resolveClips(args);
+    const quoteReq = buildQuote(args, { hosted: !!hosted, upload: heldUpload, clips: heldClips });
     const quote = await client.json(quoteReq.path, { method: 'POST', body: quoteReq.body });
     const estimate = Number(quote.estimatedCredits);
     if (!Number.isFinite(estimate)) throw fail('Cast returned a quote without a price, so nothing was spent. Try again.');
@@ -249,7 +277,7 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
 
     if (hooks.beforeSpend) await hooks.beforeSpend(estimate);
 
-    const ctx = { hosted: !!hosted, upload: heldUpload };
+    const ctx = { hosted: !!hosted, upload: heldUpload, clips: heldClips };
     if (args.kind === 'audio_file') ctx.upload = await uploadAudioFile(String(args.path).trim());
     const built = buildSubmit(args, ctx);
     // a retry re-uploads and gets a new upload id; key the de-duplication on the file's content instead
@@ -367,7 +395,8 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
     upload_id: { type: 'string', description: 'For kind "upload" (hosted server): the upload_id of a file the user has uploaded through an upload link and that is ready.' },
     path: { type: 'string', description: 'For kind "audio_file" (local MCP server only): path to an mp3, m4a, wav or mp4 file on this machine. Cast uploads it for you.' },
     direction: { type: 'string', maxLength: 500, description: 'Only for preset music_space: tell the music video how to behave, in plain words, e.g. "calm and slow, warm colours, two black holes late in the song, only a short time inside each". Cast turns it into a bounded plan (order and length of nebulae, wormholes and black holes, camera energy, warm or cool colours). It can only steer those things, nothing else, and without it you get the default journey.' },
-    backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. Not used by music_space.' },
+    backdrop: { type: 'string', enum: BACKDROPS, description: 'Background visuals for transcript-style videos (prompt, card, transcript, or audio with captions). auto (default): AI-picked stock video clips, but lines about space (galaxies, nebulae, black holes, planets...) get NASA/ESA/CSA Hubble and Webb images. stock: stock clips only. nasa: Hubble and Webb images for every line. clips (hosted server, paid credits only): the user\'s own uploaded video clips, one chosen for each line by its label; needs clips and costs a small fee per clip. Not used by music_space.' },
+    clips: { type: 'array', minItems: 1, maxItems: MAX_CLIPS, description: 'Only with backdrop "clips": the user\'s own video clips, each uploaded through an upload link with purpose footage. The label (at most 60 characters, such as "muscle-up") is what Cast uses to choose a clip for each line.', items: { type: 'object', properties: { upload_id: { type: 'string', description: 'The upload_id of a ready clip, like cast_upload_0123abcd...' }, label: { type: 'string', maxLength: 60, description: 'Optional. A short name for what the clip shows. Defaults to the label the user gave when uploading.' } }, required: ['upload_id'], additionalProperties: false } },
     occasion: { type: 'string', enum: OCCASIONS, description: 'For kind "card": default birthday.' },
     preset: { type: 'string', enum: PRESETS, description: `Output format. short is 9:16, youtube is 16:9, music_space is a 16:9 music video: a flight through Hubble and Webb nebulae, wormholes and a black hole synced to the track (kind url, upload or audio_file; the track must be ${MUSIC_MAX_SECONDS} seconds or shorter for now, and an uploaded track that is longer is refused before any spend; no transcription). Default transcript_short (prompt/card/transcript) or short (url, upload).` },
     tier: { type: 'string', enum: TIERS, description: 'Default starter.' },
@@ -398,6 +427,15 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
             retention_hours: t.retentionHours,
           })),
         };
+        if (caps.clips && hosted) {
+          data.clips = {
+            max_clips: caps.clips.maxClips,
+            max_label_chars: caps.clips.maxLabelChars,
+            fee_credits_per_clip: caps.clips.feeCreditsPerClip,
+            free_first_video: caps.clips.freeWelcomeTier === true,
+            note: 'Hosted server only: backdrop "clips" with clips from an upload link (purpose footage). Needs purchased credits.',
+          };
+        }
         const welcome = caps.welcomeOffer;
         if (welcome && welcome.available) {
           data.free_first_video = {
@@ -433,11 +471,15 @@ function createTools({ client, config, hooks = {}, hosted = null }) {
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       async handler(args) {
-        const built = buildQuote(args, { hosted: !!hosted, upload: args.kind === 'upload' && hosted && hosted.uploads ? hosted.uploads.resolve(String(args.upload_id || '').trim()) : undefined });
+        const built = buildQuote(args, { hosted: !!hosted, upload: args.kind === 'upload' && hosted && hosted.uploads ? hosted.uploads.resolve(String(args.upload_id || '').trim()) : undefined, clips: resolveClips(args) });
         const quote = await client.json(built.path, { method: 'POST', body: built.body });
         const credits = quote.estimatedCredits;
-        const text = `Estimated cost: ${credits} credits${quote.note ? `. ${quote.note}` : ''}`;
-        return ok(text, { estimated_credits: credits, quote });
+        const fee = Number(quote.clipFeeCredits);
+        const feeText = Number.isFinite(fee) && fee > 0 ? ` This includes ${fee} credits for ${quote.clipCount} clip${quote.clipCount === 1 ? '' : 's'} (${quote.clipFeeCreditsPerClip} each).` : '';
+        const text = `Estimated cost: ${credits} credits${quote.note ? `. ${quote.note}` : ''}.${feeText}`.replace('..', '.');
+        const data = { estimated_credits: credits, quote };
+        if (Number.isFinite(fee) && fee > 0) Object.assign(data, { clip_fee_credits: fee, clip_count: quote.clipCount, clip_fee_credits_per_clip: quote.clipFeeCreditsPerClip });
+        return ok(text, data);
       },
     },
     {

@@ -75,6 +75,7 @@
     try {
       var raw = JSON.parse(localStorage.getItem(APP_STATE_KEY) || '{}');
       raw.creditKey = creditKey;
+      raw.welcomeKey = creditKey; // the free video's key: app.js hides features it cannot use (your own clips)
       localStorage.setItem(APP_STATE_KEY, JSON.stringify(raw));
     } catch (_error) { /* storage unavailable: the key is still shown once on screen */ }
   }

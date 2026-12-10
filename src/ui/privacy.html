@@ -54,7 +54,7 @@
       <h2>What we collect</h2>
       <ul>
         <li><strong>Payment and account details.</strong> Stripe collects your email and card details at checkout; we receive your email and receipt details (never your card number) so we can send your credit key and receipt. If you pay in E3D or connect a wallet, we see the wallet address, which is public on the blockchain. There is no password: your credit key is how you use Cast.</li>
-        <li><strong>What you submit.</strong> The topic, script or transcript you give us, audio you upload or link to, any "direction" text you write for a music video, and your style choices. We also keep what Cast makes from them: the video, captions, thumbnail and metadata.</li>
+        <li><strong>What you submit.</strong> The topic, script or transcript you give us, audio you upload or link to, video clips you upload to use as your video's background, any "direction" text you write for a music video, and your style choices. We also keep what Cast makes from them: the video, captions, thumbnail and metadata.</li>
         <li><strong>Connected AI apps.</strong> When you connect Cast to an AI app, we store your credit key encrypted (AES-256-GCM) and give the app a revocable token instead: an access token that lasts 1 hour and a refresh token that lasts 30 days. We keep a running total of what each connection has spent today so we can enforce its daily limit. Through the connector, Cast receives only the arguments of the tool calls the app makes. We do not receive your conversation, memory or files.</li>
         <li><strong>Free first video.</strong> To limit abuse we store a hashed (not readable) form of your IP address and of a browser cookie id, and Cloudflare Turnstile checks that you are a person. Cloudflare receives the usual signals from your browser for that check.</li>
         <li><strong>Server logs.</strong> Our web servers record standard access logs (IP address, time, the page or API path, and the response) for security and troubleshooting.</li>
@@ -84,6 +84,7 @@
       <h2>How long we keep it</h2>
       <ul>
         <li><strong>Inputs and outputs</strong> are kept for your tier's retention window, then deleted: 24 hours on the free tier, 7 days on Starter, 30 days on Pro and 90 days on Studio (see the <a href="/pricing.html">pricing page</a>). Files from the free first video are kept for 72 hours.</li>
+        <li><strong>Video clips you upload as your own backdrop</strong> are converted to a small version for your video (the original is not kept), then deleted when the job ends or after 24 hours, whichever is first. Clips are never used to train anything and are never sent to a stock provider or an AI provider: only the short labels you give them and your script lines are sent to Anthropic to choose which clip fits each line.</li>
         <li><strong>Audio uploaded through a one-time upload link</strong> (the link an AI app gives you) is deleted 24 hours after you upload it. The link itself works once and expires after 30 minutes.</li>
         <li><strong>Free first video records</strong> (the hashed IP and cookie id) are kept for 30 days.</li>
         <li><strong>Server logs</strong> are kept for about 14 days.</li>

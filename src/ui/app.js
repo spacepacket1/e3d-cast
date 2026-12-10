@@ -221,6 +221,11 @@
       audioStyle: 'transcript',
       musicDirection: '',
       backdrop: 'auto',
+      welcomeKey: '',
+      clips: [],
+      clipQueue: [],
+      clipLink: null,
+      clipError: '',
       hostVoiceGender: 'male',
       guestVoiceGender: 'female',
       promptTopic: 'Interview a time traveller about wormhole physics',
@@ -270,6 +275,7 @@
       audioStyle: state.audioStyle,
       musicDirection: state.musicDirection,
       backdrop: state.backdrop,
+      welcomeKey: state.welcomeKey,
       hostVoiceGender: state.hostVoiceGender,
       guestVoiceGender: state.guestVoiceGender,
       promptTopic: state.promptTopic,
@@ -356,7 +362,8 @@
       dryRun: false,
       subtitleStyle: state.subtitleStyle,
       transcriptionEngine: state.mode === 'audio' ? state.transcriptionEngine : 'assemblyai',
-      backdrop: ['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto',
+      backdrop: usingClips() ? 'clips' : (['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto'),
+      clips: usingClips() ? state.clips.map((clip) => ({ uploadId: clip.uploadId, label: String(clip.label || '').trim().slice(0, 60) })) : undefined,
       direction: (state.mode === 'audio' && state.audioStyle === 'music' && String(state.musicDirection || '').trim()) ? String(state.musicDirection).trim().slice(0, 500) : undefined,
       brandEndCard: state.brandEndCard,
       archiveToIpfs: state.archiveToIpfs,
@@ -971,11 +978,153 @@
 
   // Background visuals for every transcript-style video (not used by the music video,
   // which always flies through the NASA images).
+  // ---- "My own clips" backdrop ------------------------------------------------------------------------
+  // Clips are uploaded straight away (each one is checked, converted and kept for 24 hours by the server). The
+  // browser asks for a footage link with the credit key, then sends each clip to it. Labels can be edited any time
+  // before the video is made; the server uses them to pick a clip for each line of the script.
+  const CLIP_MAX = 10;
+  const CLIP_MAX_BYTES = 150 * 1024 * 1024;
+  const CLIP_FEE_PER_CLIP = 5;
+
+  // The free first video's key never gets clips (the server refuses them), so the option stays hidden for it.
+  function canUseClips() {
+    return !!state.creditKey && state.creditKey !== state.welcomeKey;
+  }
+  function usingClips() {
+    return state.backdrop === 'clips' && canUseClips() && state.clips.length > 0;
+  }
+  function clipOrientation() {
+    return ['youtube', 'transcript_video', 'tts_video'].includes(state.preset) ? 'landscape' : 'portrait';
+  }
+  function clipFeeLine(quote) {
+    const fee = Number(quote && quote.clipFeeCredits);
+    if (!Number.isFinite(fee) || fee <= 0) return '';
+    return `<span>Includes ${fee} credits for ${quote.clipCount} clip${quote.clipCount === 1 ? '' : 's'} (${quote.clipFeeCreditsPerClip} each)</span>`;
+  }
+
+  async function ensureClipLink() {
+    const link = state.clipLink;
+    const orientation = clipOrientation();
+    if (link && link.orientation === orientation && link.expiresAt > Date.now() + 60 * 1000 && link.remaining > 0) return link;
+    const response = await fetch('/ui-api/footage/link', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${state.creditKey}` },
+      body: JSON.stringify({ orientation }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Could not start the upload (${response.status}).`);
+    state.clipLink = { token: data.token, expiresAt: data.expiresAt, orientation: data.orientation, remaining: data.maxFiles };
+    return state.clipLink;
+  }
+
+  function sendClip(item, link) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', `/ui-api/uploads/${link.token}?label=${encodeURIComponent(String(item.label).slice(0, 60))}`);
+      xhr.setRequestHeader('content-type', 'application/octet-stream');
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          item.progress = Math.round((event.loaded / event.total) * 100);
+          renderClipsSection();
+        }
+      };
+      xhr.onload = () => {
+        let body = {};
+        try { body = JSON.parse(xhr.responseText); } catch (_error) { /* not JSON */ }
+        if (xhr.status === 201) {
+          if (typeof body.remainingFiles === 'number') link.remaining = body.remainingFiles;
+          state.clips.push({ uploadId: body.uploadId, label: item.label, fileName: item.file.name, durationSeconds: body.durationSeconds });
+          state.clipQueue = state.clipQueue.filter((entry) => entry !== item);
+          state.quote = null;
+        } else {
+          item.status = 'error';
+          item.error = body.error || `The upload failed (${xhr.status}).`;
+          if (xhr.status === 409 || xhr.status === 410 || xhr.status === 404) state.clipLink = null;
+        }
+        resolve();
+      };
+      xhr.onerror = () => { item.status = 'error'; item.error = 'The connection dropped. Try again.'; resolve(); };
+      xhr.send(item.file);
+    });
+  }
+
+  async function addClipFiles(fileList) {
+    state.clipError = '';
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      if (state.clips.length + state.clipQueue.filter((i) => i.status !== 'error').length >= CLIP_MAX) {
+        state.clipError = `That is the most clips you can use (${CLIP_MAX}).`;
+        break;
+      }
+      const item = { file, label: file.name.replace(/\.[^.]*$/, '').slice(0, 60), status: 'sending', progress: 0, error: '' };
+      if (file.size > CLIP_MAX_BYTES) { item.status = 'error'; item.error = `That clip is ${Math.ceil(file.size / 1048576)} MB. The limit is ${CLIP_MAX_BYTES / 1048576} MB per clip.`; }
+      state.clipQueue.push(item);
+    }
+    renderClipsSection();
+    for (const item of state.clipQueue.filter((entry) => entry.status === 'sending')) {
+      try {
+        const link = await ensureClipLink();
+        await sendClip(item, link);
+      } catch (error) {
+        item.status = 'error';
+        item.error = error.message;
+      }
+      renderClipsSection();
+    }
+    persistState();
+    renderClipsSection();
+  }
+
+  function renderClipsSection() {
+    const box = document.querySelector('#clips-section');
+    if (!box) return;
+    box.textContent = '';
+    const make = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
+    box.appendChild(make('p', `Add up to ${CLIP_MAX} clips (mp4, mov or webm, each up to 60 seconds and 150 MB). Give each a short label like "muscle-up": Cast uses the labels to pick a clip for each line of your script. Clips are converted for your video, kept for 24 hours and never sent to an AI provider. Clips cost ${CLIP_FEE_PER_CLIP} credits each on top of the video price.`, 'small'));
+    const chooser = make('input');
+    chooser.type = 'file';
+    chooser.multiple = true;
+    chooser.accept = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm';
+    chooser.className = 'text-input';
+    chooser.addEventListener('change', () => { const files = chooser.files; addClipFiles(files); });
+    box.appendChild(chooser);
+    if (state.clipError) box.appendChild(make('p', state.clipError, 'small'));
+    if (state.clips.length) {
+      const list = make('div', undefined, 'info-stack');
+      state.clips.forEach((clip, index) => {
+        const row = make('div', undefined, 'toggle-row');
+        const label = make('input');
+        label.type = 'text';
+        label.maxLength = 60;
+        label.className = 'text-input';
+        label.value = clip.label;
+        label.setAttribute('aria-label', `Label for ${clip.fileName}`);
+        label.addEventListener('input', () => { clip.label = label.value; state.quote = null; });
+        const remove = make('button', 'Remove', 'button secondary');
+        remove.type = 'button';
+        remove.addEventListener('click', () => { state.clips.splice(index, 1); state.quote = null; renderClipsSection(); });
+        row.appendChild(label);
+        row.appendChild(make('span', `${Math.round(clip.durationSeconds || 0)} s`, 'small'));
+        row.appendChild(remove);
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+    }
+    state.clipQueue.forEach((item) => {
+      const row = make('div', undefined, 'small');
+      row.textContent = item.status === 'error' ? `${item.file.name}: ${item.error}` : `${item.file.name}: uploading… ${item.progress}%${item.progress >= 100 ? ' (processing)' : ''}`;
+      box.appendChild(row);
+    });
+  }
+
+  // Background visuals for every transcript-style video (not used by the music video,
+  // which always flies through the NASA images).
   function renderBackdropPanel() {
     const hidden = state.mode === 'audio' && state.audioStyle === 'music';
     els.backdropPanel.hidden = hidden;
     if (hidden) { els.backdropPanel.innerHTML = ''; return; }
-    const mode = ['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto';
+    const clipsOn = canUseClips();
+    const mode = state.backdrop === 'clips' && clipsOn ? 'clips' : (['nasa', 'stock'].includes(state.backdrop) ? state.backdrop : 'auto');
     els.backdropPanel.innerHTML = `
       <div class="section-block">
         <p class="section-title">Background visuals</p>
@@ -991,15 +1140,24 @@
           <input type="radio" name="backdrop" value="nasa" ${mode === 'nasa' ? 'checked' : ''}>
           Space images only — slow zooms over NASA, ESA and CSA Hubble and Webb images for every line
         </label>
+        ${clipsOn ? `
+        <label class="toggle-row">
+          <input type="radio" name="backdrop" value="clips" ${mode === 'clips' ? 'checked' : ''}>
+          My own clips — your video clips, matched to each line by the label you give them (${CLIP_FEE_PER_CLIP} credits per clip)
+        </label>
+        <div id="clips-section" ${mode === 'clips' ? '' : 'hidden'}></div>` : ''}
       </div>
     `;
     els.backdropPanel.querySelectorAll('input[name="backdrop"]').forEach((input) => {
       input.addEventListener('change', (event) => {
         state.backdrop = event.target.value;
         state.quote = null;
+        const section = document.querySelector('#clips-section');
+        if (section) section.hidden = state.backdrop !== 'clips';
         persistState();
       });
     });
+    if (clipsOn) renderClipsSection();
   }
 
   function renderPresetGrid() {
@@ -1109,6 +1267,7 @@
         <div class="info-stack">
           <strong>${state.quote.estimatedCredits} credits</strong>
           <span>${state.quote.generationCredits} to write the ${state.mode === 'card' ? 'card' : 'script'} + ~${state.quote.estimatedRenderCredits} to render</span>
+          ${clipFeeLine(state.quote)}
           <span class="small">${state.quote.note}</span>
         </div>
       `;
@@ -1121,6 +1280,7 @@
     els.quotePanel.innerHTML = `
       <div class="info-stack">
         <strong>${state.quote.estimatedCredits} credits</strong>
+        ${clipFeeLine(state.quote)}
         <span>Expected render time: ${state.quote.estimatedDurationSeconds}s</span>
         <span>Estimated artifact size: ${formatBytes(state.quote.estimatedArtifactBytes)}</span>
         ${walletConnected ? `<span>Burn amount: ${state.quote.burnAmount} credits equivalent</span>` : ''}
@@ -1448,6 +1608,10 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
   }
 
   function inputReadinessIssue() {
+    if (state.backdrop === 'clips' && canUseClips()) {
+      if (state.clipQueue.some((item) => item.status === 'sending')) return 'Clips are still uploading — wait for them to finish.';
+      if (!state.clips.length) return 'Add at least one video clip first, or choose a different background.';
+    }
     if (state.mode === 'audio') {
       if (state.audioSource === 'upload') {
         if (state.uploadBusy) return 'Upload still in progress — wait for it to finish before quoting or submitting.';
@@ -1514,7 +1678,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     try {
       state.quote = await apiJson('/api/cast/prompt-to-podcast/quote', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: state.creditKey ? { 'content-type': 'application/json', authorization: `Bearer ${state.creditKey}` } : { 'content-type': 'application/json' },
         body: JSON.stringify({
           preset: state.preset,
           tier: currentTier(),
