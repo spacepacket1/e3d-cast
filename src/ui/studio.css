@@ -168,3 +168,15 @@ body.studio { background: var(--bg-soft); min-height: 100vh; }
   #wallet-card .wallet-dot { display: none; }
   .summary-price .badge { display: none; }
 }
+
+/* Input clarity, "What will be made", and clip previews */
+.script-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--warning, #c98a00); border-radius: 10px; background: rgba(201, 138, 0, 0.12); font-size: 0.9rem; }
+.script-hint[hidden] { display: none; }
+.what-will-be-made { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line, rgba(255,255,255,0.18)); border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
+.what-will-be-made p { margin: 2px 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.what-will-be-made .wwm-main { font-weight: 600; }
+.clip-nudge { padding: 8px 10px; border-left: 3px solid var(--warning, #c98a00); }
+.clip-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.clip-preview { height: 120px; max-width: 100%; border-radius: 8px; background: #000; }
+.clip-side .button { align-self: flex-start; }
+.clip-side { display: flex; flex-direction: column; gap: 6px; flex: 1 1 200px; min-width: 0; }
