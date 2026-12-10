@@ -12,6 +12,7 @@ Status: **specs only, nothing implemented.** Estimates are rough engineer-days.
 | 2 | [A real free first video, no signup](02-free-first-video.md) | e3d-crypto (API), e3d-cast (UI) | 3-4 d |
 | 3 | [Upload link for chat attachments](03-hosted-upload-link.md) | e3d-cast, e3d-crypto | 2-3 d |
 | 4 | [Connect page and directory listings](04-connect-and-directories.md) | e3d-cast | 2-4 d (plus review waits) |
+| 5 | [Your own clips as the backdrop](05-your-clips.md) | e3d-cast, e3d-pod2vid, e3d-crypto | 4-6 d |
 
 ## Order and why
 
