@@ -193,6 +193,33 @@
     dialogClose: document.querySelector('#dialog-close'),
   };
 
+  // app.js is shared by the marketing home page (credit CTAs only) and the /studio workspace. Any element
+  // that the current page does not have becomes a detached stub, so every els.* access is safe on both.
+  const IS_STUDIO = !!document.querySelector('#input-mode-panel');
+  Object.keys(els).forEach((name) => {
+    if (!els[name]) els[name] = document.createElement(name === 'creditRequest' || name === 'txHash' ? 'input' : 'div');
+  });
+
+  // Stripe Checkout used to return to the home page; the workspace now lives at /studio.
+  if (!IS_STUDIO && /[?&](stripe_session_id|stripe_cancelled)=/.test(window.location.search)) {
+    window.location.replace('/studio' + window.location.search);
+    return;
+  }
+
+  // Studio helpers (studio.js defines window.CastStudio); no-ops on the home page.
+  function revealQuotePanel() {
+    if (window.CastStudio) window.CastStudio.show('review');
+    els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function revealJobs() {
+    if (window.CastStudio) window.CastStudio.show('videos');
+    els.jobsList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function goToCredits() {
+    if (window.CastStudio) window.CastStudio.show('credits');
+    else window.location.href = '/studio?section=credits';
+  }
+
   // Shared by the initial state and by disconnectWallet()'s reset, so a
   // fresh default and "back to defaults after disconnect" can never drift
   // apart. workspaceMode is deliberately absent -- it's a UI preference
@@ -1145,7 +1172,15 @@
           <input type="radio" name="backdrop" value="clips" ${mode === 'clips' ? 'checked' : ''}>
           My own clips — your video clips, matched to each line by the label you give them (${CLIP_FEE_PER_CLIP} credits per clip)
         </label>
-        <div id="clips-section" ${mode === 'clips' ? '' : 'hidden'}></div>` : ''}
+        <div id="clips-section" ${mode === 'clips' ? '' : 'hidden'}></div>` : `
+        <div class="toggle-row clips-locked" id="clips-locked">
+          <input type="radio" name="backdrop-locked" disabled aria-describedby="clips-locked-note">
+          <span>
+            <strong>My own clips</strong> <span class="badge muted">Locked</span>
+            <span id="clips-locked-note" class="small clips-locked-note">Needs credits — buy a pack to use your own clips. Upload your own footage and Cast matches each clip to a line of your script.</span>
+            <button type="button" class="button secondary small-btn" data-go-section="credits">Buy credits to unlock</button>
+          </span>
+        </div>`}
       </div>
     `;
     els.backdropPanel.querySelectorAll('input[name="backdrop"]').forEach((input) => {
@@ -1156,6 +1191,9 @@
         if (section) section.hidden = state.backdrop !== 'clips';
         persistState();
       });
+    });
+    els.backdropPanel.querySelectorAll('[data-go-section]').forEach((button) => {
+      button.addEventListener('click', goToCredits);
     });
     if (clipsOn) renderClipsSection();
   }
@@ -1229,7 +1267,7 @@
     const dot = document.querySelector('#wallet-dot');
     const walletCard = document.querySelector('#wallet-card');
     if (dot) { dot.className = `wallet-dot ${connected ? 'connected' : 'disconnected'}`; }
-    if (walletCard) { walletCard.className = `status-card ${connected ? 'connected' : ''}`; }
+    if (walletCard) { walletCard.classList.toggle('connected', connected); }
     els.walletDisplay.innerHTML = `<span id="wallet-dot" class="wallet-dot ${connected ? 'connected' : 'disconnected'}"></span>${shortWallet(state.wallet)}`;
     els.connectWallet.textContent = connected ? `${state.wallet.slice(0, 6)}…` : 'Connect Wallet';
     els.connectWallet.className = connected ? 'button primary' : 'button secondary';
@@ -1638,7 +1676,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (issue) {
       els.quoteStatus.textContent = 'Quote failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     els.quoteStatus.textContent = 'Quoting';
@@ -1663,7 +1701,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       els.quoteStatus.textContent = 'Quote failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`;
     }
-    els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealQuotePanel();
   }
 
   async function quotePromptJob() {
@@ -1671,7 +1709,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (issue) {
       els.quoteStatus.textContent = 'Quote failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     els.quoteStatus.textContent = 'Quoting';
@@ -1693,11 +1731,10 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       els.quoteStatus.textContent = 'Quote failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`;
     }
-    els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealQuotePanel();
   }
 
   function setStripeStatus(html) {
-    if (!els.stripeStatus) return;
     els.stripeStatus.innerHTML = html;
   }
 
@@ -1711,7 +1748,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
   ];
 
   async function loadStripePacks() {
-    if (!els.stripePacks) return;
+    if (!IS_STUDIO) return;
     els.stripePacks.innerHTML = STRIPE_PACK_SKELETON.map((pack) => `
       <button type="button" class="stripe-pack is-loading" disabled>
         <span class="pack-info">
@@ -1745,6 +1782,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
   }
 
   function scrollToPayments() {
+    if (window.CastStudio) { window.CastStudio.show('credits'); return; }
     const panel = document.querySelector('.payment-controls');
     if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -1771,6 +1809,8 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       }
       window.location.href = checkout.url;
     } catch (error) {
+      // The home page has no status area: the studio's Credits section shows the error and the other options.
+      if (!IS_STUDIO) { window.location.href = '/studio?section=credits'; return; }
       setStripeStatus(`<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`);
       scrollToPayments();
     }
@@ -1799,6 +1839,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
   }
 
   async function claimStripeSessionIfPresent() {
+    if (!IS_STUDIO) return;
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get('stripe_session_id');
     const cancelled = params.get('stripe_cancelled');
@@ -2027,7 +2068,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
           <button id="cancel-payment" class="button ghost">Cancel</button>
         </div>
       `;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       document.querySelector('#confirm-payment').addEventListener('click', () => resolve(true));
       document.querySelector('#cancel-payment').addEventListener('click', () => resolve(false));
     });
@@ -2075,13 +2116,13 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       } catch (error) {
         els.quoteStatus.textContent = 'Create video failed';
         els.quotePanel.innerHTML = `<div class="manifest-box">${error.message || 'Wallet connection was rejected or failed.'}</div>`;
-        els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        revealQuotePanel();
         return;
       }
       if (!state.wallet) {
         els.quoteStatus.textContent = 'Create video failed';
         els.quotePanel.innerHTML = '<div class="manifest-box">Connect a wallet to create a video.</div>';
-        els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        revealQuotePanel();
         return;
       }
     }
@@ -2089,7 +2130,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     els.quoteStatus.textContent = 'Preparing…';
@@ -2110,7 +2151,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     } catch (error) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     // Respect the Payments panel's payment-method choice (also used by the
@@ -2121,7 +2162,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (!paymentOption) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = '<div class="manifest-box">No payment method is configured for Cast.</div>';
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     const confirmed = await confirmPayment(purchaseQuote, paymentOption, jobQuote);
@@ -2143,13 +2184,13 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     } catch (error) {
       els.quoteStatus.textContent = 'Payment failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${error.message || 'Wallet rejected or failed to send the transaction.'}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     let purchase;
     els.quoteStatus.textContent = 'Waiting for on-chain confirmation…';
     els.quotePanel.innerHTML = `<div class="manifest-box">Transaction sent: ${txHash}\n\nWaiting for it to confirm on-chain. This can take a few minutes depending on network congestion — this page updates automatically, no need to resubmit.</div>`;
-    els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealQuotePanel();
     try {
       purchase = await registerPurchaseWithRetry(
         {
@@ -2168,7 +2209,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     } catch (error) {
       els.quoteStatus.textContent = 'Payment sent but credit registration failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">Transaction: ${txHash}\n${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}\n\nThis transaction is real — if it eventually confirms, register it manually from the Payments panel using this tx hash.</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     state.creditKey = purchase.creditKey;
@@ -2191,7 +2232,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     let submission;
@@ -2215,7 +2256,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       }
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     const job = trackNewJob({
@@ -2229,7 +2270,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     await pollJobStatus(job);
     await refreshBalance();
     render();
-    els.jobsList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealJobs();
   }
 
   // Card/podcast generation doesn't hook into the wallet auto-fund flow (that
@@ -2244,7 +2285,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     let result;
@@ -2266,7 +2307,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     } catch (error) {
       els.quoteStatus.textContent = 'Create video failed';
       els.quotePanel.innerHTML = `<div class="manifest-box">${(error.payload && JSON.stringify(error.payload, null, 2)) || error.message}</div>`;
-      els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      revealQuotePanel();
       return;
     }
     const job = trackNewJob({
@@ -2283,7 +2324,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     // so they can watch the video first and back out if it's not right.
     await refreshBalance();
     render();
-    els.jobsList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealJobs();
   }
 
   // Guards the entire submitPaidJob() call chain -- including its nested
@@ -2337,7 +2378,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       ipfsArchiveStatus: 'not_available_for_local_sample',
     });
     render();
-    els.jobsList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    revealJobs();
   }
 
   async function runRevision(job, revisionType) {
@@ -2464,7 +2505,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     if (els.heroBuyStarter) {
       els.heroBuyStarter.addEventListener('click', () => startStripeCheckout('starter'));
     }
-    if (els.heroTryFree) {
+    if (els.heroTryFree && IS_STUDIO) {
       els.heroTryFree.addEventListener('click', createLocalSampleJob);
     }
     els.loadWalletJobs.addEventListener('click', async () => {
@@ -2517,9 +2558,17 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     // Handle return from Stripe Checkout before first paint of payment panel status.
     await claimStripeSessionIfPresent();
     render();
+    // /studio?mode=prompt|transcript|card|audio (from the home page tiles) preselects the input tab.
+    const wantedMode = IS_STUDIO ? new URLSearchParams(window.location.search).get('mode') : '';
+    if (wantedMode && wantedMode !== state.mode) {
+      const tab = els.inputModeTabs.querySelector(`[data-mode="${CSS.escape(wantedMode)}"]`);
+      if (tab) tab.click();
+    }
   }
 
   function render() {
+    // The home page only needs the credit CTAs; the form panels render (and bind their inputs) on /studio.
+    if (!IS_STUDIO) { renderStatus(); renderHeroCta(); return; }
     renderWorkspaceMode();
     renderModeTabs();
     renderInputPanel();
@@ -2535,6 +2584,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     renderJobs();
     renderTokenBalances();
     persistState();
+    window.dispatchEvent(new CustomEvent('cast:render', { detail: { quote: state.quote, creditKey: !!state.creditKey, canUseClips: canUseClips() } }));
   }
 
   init().catch((error) => {

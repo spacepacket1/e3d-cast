@@ -10,7 +10,7 @@ Cast is one of FutCo's live products. Use it at [cast.e3d.ai](https://cast.e3d.a
 
 | Path | What it is |
 |---|---|
-| `src/ui/` | The static web app: job form, pricing, gallery, agent docs, legal pages |
+| `src/ui/` | The static web app: home page, the `/studio` creation workspace, pricing, gallery, agent docs, legal pages |
 | `src/server/` | Node server that serves the UI and proxies `/ui-api/*` to the E3D API |
 | `src/worker/` | Daemon that polls the job queue and dispatches render work |
 | `deploy/nginx/` | Nginx site template for `cast.e3d.ai` |

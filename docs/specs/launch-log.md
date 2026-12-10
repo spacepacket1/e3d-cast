@@ -32,3 +32,9 @@ Run each snippet from a clean client before announcing, and fix this table.
 - Tool descriptions and server instructions rewritten to be declarative, with no instructions to the model or references to other tools, to satisfy the directory's compliance box (e3d-cast #12). Tool-result text still suggests next steps.
 - Open: `cast_capabilities` does not list `prompt` and `card` inputs (fix in the MCP, being done in a separate session).
 - Reviewer test script and use case 3 say music tracks must be 60 seconds or less (#11).
+
+## Studio page (Dec 10 2026)
+
+- The video-creation workspace moved off the home page to its own app page, `/studio` (left action panel: Input, Visuals, Style, Review, My videos, Credits; sticky quote and Create video bar). Reason: the "My own clips" option was buried about 1500px down the home page and hidden without a paid key, and the single long form felt complicated.
+- "My own clips" is now always listed under Visuals. With no key, or only the free first-video key, it shows as locked ("Needs credits") with a button to the Credits section; uploads stay off in that state.
+- `#workspace` links now redirect to `/studio`. Stripe Checkout still returns to `/?stripe_session_id=...`; the UI server redirects that to `/studio` with the query string. The Stripe success and cancel URLs are set in the e3d-crypto API env, outside this repo, and can be switched to `/studio` there later.

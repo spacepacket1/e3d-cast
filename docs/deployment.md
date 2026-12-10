@@ -41,6 +41,8 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 # defaults already point at cast.e3d.ai:
 # STRIPE_SUCCESS_URL=https://cast.e3d.ai/?stripe_session_id={CHECKOUT_SESSION_ID}
 # STRIPE_CANCEL_URL=https://cast.e3d.ai/?stripe_cancelled=1
+# The Cast UI server redirects both of these to /studio (keeping the query string), so the defaults keep working;
+# they can be changed to /studio directly later.
 ```
 
 Webhook endpoint (Dashboard or CLI):
@@ -98,7 +100,7 @@ What the smoke runner checks:
 
 Post-deploy operator checks:
 
-- open `https://cast.e3d.ai` in a browser and confirm the workspace loads over HTTPS without mixed-content warnings
+- open `https://cast.e3d.ai` in a browser and confirm the home page and the `/studio` workspace load over HTTPS without mixed-content warnings
 - submit a paid dry-run from the production UI once a valid credit key is available
 - confirm the top-right `Get E3D` button opens `https://e3d.ai/token`
 - confirm uploads larger than the service limit fail at the application layer, not at Nginx below `500m`

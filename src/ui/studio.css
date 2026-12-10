@@ -1,0 +1,170 @@
+/* Cast Studio: full-height app layout (top bar, left step panel, one section at a time, sticky quote bar).
+   Builds on the tokens and components in styles.css. */
+body.studio { background: var(--bg-soft); min-height: 100vh; }
+
+.studio-top {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.studio-home-link { color: var(--ink-2); text-decoration: none; font-size: 0.9rem; font-weight: 500; }
+.studio-home-link:hover { color: var(--accent); }
+.studio-top-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.studio-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.studio-chip strong { font-size: 0.98rem; font-weight: 700; }
+.studio-chip .label { font-size: 0.68rem; }
+.studio-chip .small { overflow: hidden; text-overflow: ellipsis; }
+.studio-chip .small-btn { padding: 4px 12px; }
+#wallet-card { padding: 0; border: 0; background: transparent; }
+#wallet-card .wallet-dot { margin-right: 0; }
+#wallet-card.connected .small-btn { box-shadow: 0 0 0 2px var(--success); }
+
+.studio-shell {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: calc(100vh - 60px);
+}
+
+/* Left panel */
+.studio-nav {
+  position: sticky;
+  top: 60px;
+  align-self: start;
+  height: calc(100vh - 60px);
+  overflow-y: auto;
+  padding: 20px 14px;
+  background: #fff;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.studio-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.studio-steps-more { padding-top: 14px; border-top: 1px solid var(--line); }
+.studio-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.studio-step:hover { background: var(--bg-soft); }
+.studio-step:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.studio-step[aria-current="step"] { background: var(--accent-soft); border-color: var(--accent); }
+.step-num {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-strong);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.studio-step[aria-current="step"] .step-num { background: var(--accent); color: #fff; }
+.step-text { display: grid; line-height: 1.25; }
+.step-text strong { font-size: 0.98rem; }
+
+/* Main column */
+.studio-column { display: flex; flex-direction: column; min-width: 0; min-height: calc(100vh - 60px); }
+.studio-main { flex: 1; padding: 28px 32px 24px; max-width: 980px; width: 100%; margin: 0 auto; outline: none; }
+.studio-section { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 28px; display: grid; gap: 18px; }
+.studio-section[hidden] { display: none; }
+.studio-section-head { display: grid; gap: 4px; }
+.studio-section-head h1 { font-size: 2.2rem; }
+.studio-section-head h1:focus { outline: none; }
+.step-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.studio-free-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#studio-main .action-row { display: none; }
+
+/* Locked "My own clips" option */
+.clips-locked { align-items: flex-start; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--bg-soft); }
+.clips-locked > span { display: grid; gap: 6px; justify-items: start; }
+.clips-locked input { margin-top: 4px; }
+
+/* Sticky summary bar */
+.studio-summary {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 32px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line-strong);
+  box-shadow: 0 -8px 24px rgba(11, 18, 32, 0.06);
+}
+.summary-price { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.summary-price strong { font-size: 1.35rem; font-weight: 700; }
+.summary-actions { display: flex; gap: 10px; flex: 0 0 auto; }
+
+/* Narrow screens: the left panel becomes a horizontal step bar */
+@media (max-width: 899px) {
+  .studio-top { gap: 10px; padding: 0 12px; }
+  .studio-home-link, .studio-top .brand-sub, #credit-key-label, .studio-chip .label { display: none; }
+  .studio-chip { padding: 4px 10px; }
+  .studio-shell { grid-template-columns: minmax(0, 1fr); }
+  .studio-nav {
+    top: 60px;
+    z-index: 55;
+    height: auto;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .studio-steps { display: flex; gap: 6px; }
+  .studio-steps-more { padding-top: 0; border-top: 0; padding-left: 8px; border-left: 1px solid var(--line); }
+  .studio-step { width: auto; padding: 6px 10px; white-space: nowrap; }
+  .step-text .small { display: none; }
+  .studio-main { padding: 14px 12px; }
+  .studio-section { padding: 18px; }
+  .studio-section-head h1 { font-size: 1.8rem; }
+  .studio-summary { padding: 10px 12px; flex-wrap: wrap; }
+  .summary-price strong { font-size: 1.1rem; }
+  .summary-actions { flex: 1 1 100%; }
+  .summary-actions .button { flex: 1; }
+  .tab-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .studio-top .brand span:not(.brand-sub) { display: none; }
+  .studio-top-actions { gap: 8px; }
+  #wallet-card .wallet-dot { display: none; }
+  .summary-price .badge { display: none; }
+}
