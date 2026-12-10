@@ -366,15 +366,31 @@ function parseProgressLine(job, rawLine) {
       return;
     }
     if (payload.event === 'job.progress') {
-      job.progressPhase = String(payload.phase || '');
-      job.progressDetail = String(payload.detail || '');
-      appendLog(job, `${job.progressPhase}${job.progressDetail ? `: ${job.progressDetail}` : ''}`);
+      // The raw phase/detail can carry commands, paths and model names; they go to the private log only.
+      // What customers see (job status, API, MCP) is a short plain-language step.
+      const rawPhase = String(payload.phase || '');
+      const rawDetail = String(payload.detail || '');
+      appendLog(job, `${rawPhase}${rawDetail ? `: ${rawDetail}` : ''}`);
+      job.progressPhase = publicProgressPhase(rawPhase, rawDetail);
+      job.progressDetail = '';
       return;
     }
     appendLog(job, `${payload.event || 'worker.event'} ${JSON.stringify(payload)}`);
   } catch (_error) {
     appendLog(job, line);
   }
+}
+
+const PUBLIC_PROGRESS = {
+  transcribe: 'transcribing audio',
+  render: 'rendering video',
+  rehydrate: 'restoring video',
+  'dry-run': 'preparing',
+};
+function publicProgressPhase(phase, detail) {
+  if (phase === 'render' && /title card/i.test(detail)) return 'adding title card';
+  if (phase === 'subprocess') return 'working';
+  return PUBLIC_PROGRESS[phase] || 'working';
 }
 
 async function runRunner(manifestPath, config, job) {
