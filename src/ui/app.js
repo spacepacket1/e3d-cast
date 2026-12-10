@@ -1448,8 +1448,9 @@
   function jobProgressLabel(job) {
     const phase = job.remoteStatus && job.remoteStatus.progressPhase;
     if (!phase) return 'checking for updates…';
-    const detail = job.remoteStatus && job.remoteStatus.progressDetail;
-    return detail ? `${phase}: ${detail}` : phase;
+    // Older jobs may still carry raw worker detail (commands, paths); never show it.
+    const friendly = { transcribe: 'transcribing audio', render: 'rendering video', rehydrate: 'restoring video', 'dry-run': 'preparing' };
+    return friendly[phase] || (String(phase).length > 30 || /subprocess/.test(phase) ? 'working' : phase);
   }
 
   // Jobs render synchronously at submission time (status "queued"/"running")

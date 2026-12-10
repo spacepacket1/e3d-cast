@@ -137,8 +137,9 @@ console.log(JSON.stringify({ event: 'job.completed', jobId: manifest.jobId, stat
   assert.ok(stored.artifacts.some((artifact) => artifact.artifactId === 'video'));
   assert.ok(stored.artifacts.some((artifact) => artifact.artifactId === 'manifest'));
   assert.ok(fs.existsSync(path.join(storageDir, 'artifacts', 'cast_job_test', 'video.mp4')));
-  assert.strictEqual(stored.progressPhase, 'render');
-  assert.strictEqual(stored.progressDetail, 'Running pod2vid.py');
+  // Customers see a plain-language step, never the worker's raw detail (commands, paths, script names).
+  assert.strictEqual(stored.progressPhase, 'rendering video');
+  assert.ok(!stored.progressDetail);
 
   // The job is billed as one flat charge for the whole render -- that spend
   // must land entirely on the video artifact, with every other (free
