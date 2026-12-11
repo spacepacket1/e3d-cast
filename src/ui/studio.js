@@ -21,6 +21,7 @@
     var active = buttons.filter(function (button) { return button.dataset.section === id; })[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'center' });
     try { history.replaceState(null, '', location.pathname + location.search + '#' + id); } catch (_error) { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('cast:section', { detail: { section: id } }));
     window.scrollTo(0, 0);
     if (userAction) {
       var heading = document.querySelector('[data-section-panel="' + id + '"] h1');

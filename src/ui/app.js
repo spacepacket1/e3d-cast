@@ -7,10 +7,10 @@
   const ETH_RPC = 'https://cloudflare-eth.com';
   const BASE_RPC = 'https://mainnet.base.org';
   const modes = [
-    { id: 'prompt', label: 'AI Prompt', copy: 'Type one sentence — AI writes the script and renders the video.' },
-    { id: 'transcript', label: 'Transcript', copy: 'Paste transcript text, preview the tier fit, and create a video.' },
-    { id: 'card', label: 'Video Card', copy: 'Birthday, congratulations, or any occasion — AI writes it and can email a link.' },
-    { id: 'audio', label: 'Audio', copy: 'Upload a file or paste a source URL, then create a video.' },
+    { id: 'prompt', label: 'AI writes it from a topic', copy: 'Type a topic or idea. AI writes the script, then makes the video.' },
+    { id: 'transcript', label: 'Write my script', copy: 'Paste your own script. Cast uses your words as they are.' },
+    { id: 'card', label: 'Video card', copy: 'Birthday, congratulations, or any occasion — AI writes it and can email a link.' },
+    { id: 'audio', label: 'Use my audio', copy: 'Upload an audio file or paste a link. Cast adds captions and visuals.' },
   ];
 
   // Per-mode title/description/tags and Basic-mode preset. Applied whenever
@@ -207,6 +207,8 @@
   }
 
   // Studio helpers (studio.js defines window.CastStudio); no-ops on the home page.
+  const GO_INPUT_BUTTON = '<button type="button" class="button secondary small-btn" data-go-section="input">Go to Input</button>';
+
   function revealQuotePanel() {
     if (window.CastStudio) window.CastStudio.show('review');
     els.quotePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -237,7 +239,7 @@
       mode: 'prompt',
       preset: 'transcript_short',
       subtitleStyle: 'bold_mobile',
-      transcriptText: 'Title: Time Tunnel\nHost: Welcome Time Traveller. Tell us your story.\nGuest: There I was, speeding through a wormhole, tumbling, and turning along the way.\nHost: It must have been scary. How long did it last?\nGuest: It felt like an eternity, but it really only lasted for a couple of seconds.\nHost: Do you remember any details?',
+      transcriptText: '',
       sourceUrl: '',
       upload: null,
       uploadBusy: false,
@@ -255,8 +257,8 @@
       clipError: '',
       hostVoiceGender: 'male',
       guestVoiceGender: 'female',
-      promptTopic: 'Interview a time traveller about wormhole physics',
-      cardTopic: 'Jamie is turning 30 and loves hiking, board games, and terrible puns.',
+      promptTopic: '',
+      cardTopic: '',
       cardOccasion: 'birthday',
       recipientEmail: '',
       selectedSampleId: samples[0].id,
@@ -276,7 +278,8 @@
     };
   }
 
-  const state = Object.assign(createDefaultState(), { workspaceMode: 'basic' }, loadState());
+  const HELPERS = window.CastHelpers;
+  const state = Object.assign(createDefaultState(), { workspaceMode: 'basic' }, HELPERS.clearOldDefaults(loadState()));
 
   function loadState() {
     try {
@@ -1060,7 +1063,7 @@
         try { body = JSON.parse(xhr.responseText); } catch (_error) { /* not JSON */ }
         if (xhr.status === 201) {
           if (typeof body.remainingFiles === 'number') link.remaining = body.remainingFiles;
-          state.clips.push({ uploadId: body.uploadId, label: item.label, fileName: item.file.name, durationSeconds: body.durationSeconds });
+          state.clips.push({ uploadId: body.uploadId, label: item.label, fileName: item.file.name, size: item.file.size, lastModified: item.file.lastModified, previewUrl: URL.createObjectURL(item.file), durationSeconds: body.durationSeconds });
           state.clipQueue = state.clipQueue.filter((entry) => entry !== item);
           state.quote = null;
         } else {
@@ -1078,15 +1081,18 @@
   async function addClipFiles(fileList) {
     state.clipError = '';
     const files = Array.from(fileList || []);
+    const dupes = [];
     for (const file of files) {
+      if (HELPERS.isDuplicateFile(file, state.clips, state.clipQueue)) { dupes.push(`${file.name} is already added.`); continue; }
       if (state.clips.length + state.clipQueue.filter((i) => i.status !== 'error').length >= CLIP_MAX) {
         state.clipError = `That is the most clips you can use (${CLIP_MAX}).`;
         break;
       }
-      const item = { file, label: file.name.replace(/\.[^.]*$/, '').slice(0, 60), status: 'sending', progress: 0, error: '' };
+      const item = { file, label: '', status: 'sending', progress: 0, error: '' };
       if (file.size > CLIP_MAX_BYTES) { item.status = 'error'; item.error = `That clip is ${Math.ceil(file.size / 1048576)} MB. The limit is ${CLIP_MAX_BYTES / 1048576} MB per clip.`; }
       state.clipQueue.push(item);
     }
+    if (dupes.length) state.clipError = [state.clipError, ...dupes].filter(Boolean).join(' ');
     renderClipsSection();
     for (const item of state.clipQueue.filter((entry) => entry.status === 'sending')) {
       try {
@@ -1107,32 +1113,55 @@
     if (!box) return;
     box.textContent = '';
     const make = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
-    box.appendChild(make('p', `Add up to ${CLIP_MAX} clips (mp4, mov or webm, each up to 60 seconds and 150 MB). Give each a short label like "muscle-up": Cast uses the labels to pick a clip for each line of your script. Clips are converted for your video, kept for 24 hours and never sent to an AI provider. Clips cost ${CLIP_FEE_PER_CLIP} credits each on top of the video price.`, 'small'));
+    box.appendChild(make('p', `Add up to ${CLIP_MAX} clips (mp4, mov or webm, each up to 60 seconds and 150 MB). Name each clip (for example "muscle-up"): Cast uses the names to pick a clip for each line of your script. Clips are converted for your video, kept for 24 hours and never sent to an AI provider. Clips cost ${CLIP_FEE_PER_CLIP} credits each on top of the video price.`, 'small'));
     const chooser = make('input');
     chooser.type = 'file';
     chooser.multiple = true;
     chooser.accept = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm';
     chooser.className = 'text-input';
-    chooser.addEventListener('change', () => { const files = chooser.files; addClipFiles(files); });
+    chooser.addEventListener('change', () => { const files = Array.from(chooser.files || []); chooser.value = ''; addClipFiles(files); });
     box.appendChild(chooser);
     if (state.clipError) box.appendChild(make('p', state.clipError, 'small'));
     if (state.clips.length) {
+      const nudge = make('p', 'Name your clips so Cast can match them to your script. Unnamed clips are used in order.', 'small clip-nudge');
+      nudge.id = 'clips-nudge';
+      const updateNudge = () => { nudge.hidden = state.clips.every((c) => String(c.label || '').trim()); };
+      updateNudge();
+      box.appendChild(nudge);
       const list = make('div', undefined, 'info-stack');
       state.clips.forEach((clip, index) => {
-        const row = make('div', undefined, 'toggle-row');
+        const row = make('div', undefined, 'clip-row');
+        if (clip.previewUrl) {
+          const video = make('video', undefined, 'clip-preview');
+          video.src = clip.previewUrl;
+          video.controls = true;
+          video.muted = true;
+          video.preload = 'metadata';
+          video.playsInline = true;
+          video.setAttribute('aria-label', `Preview of ${clip.fileName}`);
+          row.appendChild(video);
+        }
+        const side = make('div', undefined, 'clip-side');
         const label = make('input');
         label.type = 'text';
         label.maxLength = 60;
         label.className = 'text-input';
-        label.value = clip.label;
+        label.placeholder = 'What is in this clip? e.g. muscle-up';
+        label.value = clip.label || '';
         label.setAttribute('aria-label', `Label for ${clip.fileName}`);
-        label.addEventListener('input', () => { clip.label = label.value; state.quote = null; });
+        label.addEventListener('input', () => { clip.label = label.value; state.quote = null; updateNudge(); });
         const remove = make('button', 'Remove', 'button secondary');
         remove.type = 'button';
-        remove.addEventListener('click', () => { state.clips.splice(index, 1); state.quote = null; renderClipsSection(); });
-        row.appendChild(label);
-        row.appendChild(make('span', `${Math.round(clip.durationSeconds || 0)} s`, 'small'));
-        row.appendChild(remove);
+        remove.addEventListener('click', () => {
+          if (clip.previewUrl) URL.revokeObjectURL(clip.previewUrl);
+          state.clips.splice(index, 1);
+          state.quote = null;
+          renderClipsSection();
+        });
+        side.appendChild(label);
+        side.appendChild(make('span', `${clip.fileName} · ${Math.round(clip.durationSeconds || 0)} s`, 'small'));
+        side.appendChild(remove);
+        row.appendChild(side);
         list.appendChild(row);
       });
       box.appendChild(list);
@@ -1660,13 +1689,13 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
       }
     }
     if (state.mode === 'prompt' && !state.promptTopic.trim()) {
-      return 'Type a topic first.';
+      return 'Type a topic first. Go to the Input step and describe what the video is about, or switch to "Write my script" to use your own text.';
     }
     if (state.mode === 'transcript' && !state.transcriptText.trim()) {
-      return 'Paste transcript text first.';
+      return 'Paste your script first. Go to the Input step and paste it into the script box.';
     }
     if (state.mode === 'card' && !state.cardTopic.trim()) {
-      return 'Describe the card first.';
+      return 'Describe the card first. Go to the Input step and say who it is for.';
     }
     return '';
   }
@@ -1676,7 +1705,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     const issue = inputReadinessIssue();
     if (issue) {
       els.quoteStatus.textContent = 'Quote failed';
-      els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
+      els.quotePanel.innerHTML = `<div class="manifest-box">${issue} ${GO_INPUT_BUTTON}</div>`;
       revealQuotePanel();
       return;
     }
@@ -1709,7 +1738,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     const issue = inputReadinessIssue();
     if (issue) {
       els.quoteStatus.textContent = 'Quote failed';
-      els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
+      els.quotePanel.innerHTML = `<div class="manifest-box">${issue} ${GO_INPUT_BUTTON}</div>`;
       revealQuotePanel();
       return;
     }
@@ -2130,7 +2159,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     const issue = inputReadinessIssue();
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
-      els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
+      els.quotePanel.innerHTML = `<div class="manifest-box">${issue} ${GO_INPUT_BUTTON}</div>`;
       revealQuotePanel();
       return;
     }
@@ -2232,7 +2261,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     const issue = inputReadinessIssue();
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
-      els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
+      els.quotePanel.innerHTML = `<div class="manifest-box">${issue} ${GO_INPUT_BUTTON}</div>`;
       revealQuotePanel();
       return;
     }
@@ -2285,7 +2314,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     const issue = inputReadinessIssue();
     if (issue) {
       els.quoteStatus.textContent = 'Create video failed';
-      els.quotePanel.innerHTML = `<div class="manifest-box">${issue}</div>`;
+      els.quotePanel.innerHTML = `<div class="manifest-box">${issue} ${GO_INPUT_BUTTON}</div>`;
       revealQuotePanel();
       return;
     }
@@ -2342,6 +2371,10 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
 
   async function handleCreateVideoClick() {
     if (creatingVideo) return;
+    if (HELPERS.needsAiConfirm(state)) {
+      const aiOk = window.confirm('AI will write a NEW script from the topic "' + (state.promptTopic.trim() || '(empty)').slice(0, 120) + '". It will not use your own script text.\n\nPress OK to let AI write it, or Cancel to go back and switch to "Write my script".');
+      if (!aiOk) { if (window.CastStudio) window.CastStudio.show('input'); return; }
+    }
     creatingVideo = true;
     els.submitJob.disabled = true;
     const originalLabel = els.submitJob.textContent;
@@ -2437,6 +2470,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     // wallet connects next showed a confusing mix of two people's data.
     // workspaceMode is the one exception (see createDefaultState) --
     // that's a UI preference, not session content.
+    state.clips.forEach((clip) => { if (clip.previewUrl) URL.revokeObjectURL(clip.previewUrl); });
     Object.assign(state, createDefaultState(), { workspaceMode: state.workspaceMode });
     state.tokenBalances = null;
     walletProof = null;
@@ -2567,6 +2601,43 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     }
   }
 
+  // ---- Studio extras: "What will be made" summary and the script-in-AI-mode hint -------------------------------
+  function switchToScriptMode() {
+    if (!state.transcriptText.trim() && HELPERS.looksLikeScript(state.description)) {
+      state.transcriptText = state.description.trim();
+      state.description = MODE_DEFAULTS.transcript.description;
+    }
+    const tab = els.inputModeTabs.querySelector('[data-mode="transcript"]');
+    if (tab) tab.click();
+  }
+
+  function renderStudioExtras() {
+    const hintHtml = HELPERS.hasScriptButAiMode(state)
+      ? '<span>You have script text but AI mode is selected \u2014 switch to Write my script?</span> <button type="button" class="button secondary small-btn" data-switch-to-script>Switch to Write my script</button>'
+      : '';
+    document.querySelectorAll('.script-hint').forEach((node) => {
+      node.hidden = !hintHtml;
+      node.innerHTML = hintHtml;
+      const button = node.querySelector('[data-switch-to-script]');
+      if (button) button.addEventListener('click', switchToScriptMode);
+    });
+    const summary = document.querySelector('#what-will-be-made');
+    if (!summary) return;
+    const parts = HELPERS.describeWhatWillBeMade(state);
+    summary.textContent = '';
+    [parts.input, parts.background, parts.clips].filter(Boolean).forEach((line, index) => {
+      const p = document.createElement('p');
+      p.textContent = line;
+      if (index === 0) p.className = 'wwm-main';
+      summary.appendChild(p);
+    });
+    const plain = [parts.input, parts.background, parts.clips].filter(Boolean).join(' ');
+    const bar = document.querySelector('#studio-summary');
+    if (bar) bar.setAttribute('aria-label', `Quote and create. ${plain}`);
+    els.submitJob.title = plain;
+  }
+  window.addEventListener('cast:section', renderStudioExtras);
+
   function render() {
     // The home page only needs the credit CTAs; the form panels render (and bind their inputs) on /studio.
     if (!IS_STUDIO) { renderStatus(); renderHeroCta(); return; }
@@ -2584,6 +2655,7 @@ ${Object.keys(archive).length ? `\n${JSON.stringify(archive, null, 2)}` : '\nCon
     renderPurchaseQuote();
     renderJobs();
     renderTokenBalances();
+    renderStudioExtras();
     persistState();
     window.dispatchEvent(new CustomEvent('cast:render', { detail: { quote: state.quote, creditKey: !!state.creditKey, canUseClips: canUseClips() } }));
   }

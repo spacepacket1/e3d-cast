@@ -75,8 +75,9 @@
             <header class="studio-section-head">
               <p class="eyebrow">Step 1 of 4</p>
               <h1 id="h-input">Input</h1>
-              <p class="small">Choose how you want to start, then fill in the box below.</p>
+              <p class="small">Pick one: <strong>Write my script</strong> uses your own words; <strong>AI writes it from a topic</strong> makes up a new script from a short idea. Then fill in the box below.</p>
             </header>
+            <div class="script-hint" hidden role="status"></div>
             <div class="tab-row" id="input-mode-tabs"></div>
             <div id="input-mode-panel" class="input-panel"></div>
             <div class="step-nav"><span></span><button type="button" class="button primary" data-go-section="visuals">Next: Visuals <span aria-hidden="true">→</span></button></div>
@@ -140,6 +141,8 @@
               <h1 id="h-review">Review</h1>
               <p class="small">Get a quote first: it is free and never spends credits. Then create the video.</p>
             </header>
+            <div class="what-will-be-made" id="what-will-be-made" aria-live="polite"></div>
+            <div class="script-hint" hidden role="status"></div>
             <div class="panel-header">
               <div><h2>Spend preview</h2></div>
               <span id="quote-status" class="badge muted">Awaiting quote</span>
@@ -235,6 +238,7 @@
       </div>
     </dialog>
 
+    <script src="/studio-helpers.js?v=1"></script>
     <script src="/app.js?v=10"></script>
     <script src="/studio.js?v=1"></script>
     <script src="/consent.js"></script>
